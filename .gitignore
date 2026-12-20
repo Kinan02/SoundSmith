@@ -1,0 +1,16 @@
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Bb]uilds/
+UserSettings/
+dist/
+*.csproj
+*.sln
+*.unitypackage
+*.tgz
+.vs/
+.idea/
+.DS_Store
+__pycache__/
+.env

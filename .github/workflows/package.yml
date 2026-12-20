@@ -1,0 +1,20 @@
+name: Check UPM archive
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 Tools~/release.py "$RUNNER_TEMP/kit" --upm-only
+      - name: Check archive layout
+        run: |
+          tar tzf "$RUNNER_TEMP"/kit/*.tgz > "$RUNNER_TEMP/list"
+          for entry in package.json Runtime/Audio.cs Editor/AudioStudio.cs Documentation~/Guide.md AI_HANDOFF.md; do
+            grep -Fx "package/$entry" "$RUNNER_TEMP/list"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upm-preview
+          path: ${{ runner.temp }}/kit/*.tgz

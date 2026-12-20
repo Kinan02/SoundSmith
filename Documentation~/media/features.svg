@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="150" viewBox="0 0 1100 150" font-family="Segoe UI,Arial,sans-serif" fill="#eaf1f7">
+<title>Design a cue, bake effects and choose a source budget</title>
+<rect width="1100" height="150" rx="18" fill="#202630"/>
+<path stroke="#434c59" d="M366 26v98M732 26v98"/>
+<g fill="none" stroke-width="7" stroke-linecap="round">
+<path stroke="#ffba54" d="M45 96a32 32 0 1 1 46 0M68 74l15-18"/>
+<path stroke="#65dbc6" d="M412 75h10l10-25 16 48 10-22h17m-63 35h63"/>
+<path stroke="#ae9afc" d="M774 52h60m-60 22h45m-45 22h31"/>
+</g>
+<g font-size="23" font-weight="700"><text x="127" y="71">Design</text><text x="498" y="71">Bake</text><text x="862" y="71">Budget</text></g>
+<g font-size="16" fill="#c0cbd8"><text x="127" y="99">Preview each sound</text><text x="498" y="99">Render effects to WAV</text><text x="862" y="99">Limit active voices</text></g></svg>

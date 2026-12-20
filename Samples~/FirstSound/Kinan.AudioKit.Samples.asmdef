@@ -1,0 +1,8 @@
+{
+  "name": "Kinan.AudioKit.Samples",
+  "rootNamespace": "Kinan.AudioKit",
+  "references": [
+    "Kinan.AudioKit"
+  ],
+  "includePlatforms": []
+}

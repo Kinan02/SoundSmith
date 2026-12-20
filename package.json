@@ -1,0 +1,29 @@
+{
+  "name": "com.kinanalesh.audiokit",
+  "version": "0.1.0",
+  "displayName": "Kinan AudioKit",
+  "description": "Pooled game audio, cue design, offline rendering and diagnostics for Unity.",
+  "unity": "6000.3",
+  "author": {
+    "name": "Kinan Alesh"
+  },
+  "license": "MIT",
+  "keywords": [
+    "audio",
+    "mixer",
+    "music",
+    "sfx"
+  ],
+  "dependencies": {
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.uielements": "1.0.0",
+    "com.unity.modules.unitywebrequest": "1.0.0"
+  },
+  "samples": [
+    {
+      "displayName": "First Sound",
+      "description": "Original synthesis, a playground and a simulated multiplayer event.",
+      "path": "Samples~/FirstSound"
+    }
+  ]
+}

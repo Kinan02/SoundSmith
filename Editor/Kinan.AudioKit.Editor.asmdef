@@ -1,0 +1,10 @@
+{
+  "name": "Kinan.AudioKit.Editor",
+  "rootNamespace": "Kinan.AudioKit",
+  "references": [
+    "Kinan.AudioKit"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

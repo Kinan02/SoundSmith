@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.Audio;
 
-namespace Kinan.AudioKit
+namespace Kinan.SoundSmith
 {
     public enum AudioBus { Master, Gameplay, UI, Music, Ambience }
     public enum QualityTier { MobileLow, MobileBalanced, MobileHigh, PCBalanced, PCHigh, Custom }
@@ -41,9 +41,10 @@ namespace Kinan.AudioKit
         }
     }
 
-    /// <summary>Optional shared settings. Audio Studio stores one under Resources/KinanAudioKit.</summary>
-    [CreateAssetMenu(menuName="Kinan AudioKit/Settings",fileName="KinanAudioKit")]
-    public sealed class AudioKitSettings : ScriptableObject
+    /// <summary>Optional shared settings. SoundSmith Studio stores one under Resources/SoundSmith.</summary>
+    [CreateAssetMenu(menuName="SoundSmith/Settings",fileName="SoundSmith")]
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Kinan.AudioKit", "Kinan.AudioKit", "AudioKitSettings")]
+    public sealed class SoundSmithSettings : ScriptableObject
     {
         public QualityTier mobile = QualityTier.MobileBalanced;
         public QualityTier desktop = QualityTier.PCBalanced;

@@ -3,12 +3,22 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Kinan.AudioKit.Editor
+namespace Kinan.SoundSmith.Editor
 {
     internal sealed class Dial : VisualElement
     {
-        internal static readonly Color Gold = new Color32(255,185,76,255);
-        internal static readonly Color Mint = new Color32(85,213,196,255);
+        internal static Color Gold => SoundSmithStudio.Skin switch {
+            SoundSmithStudio.Palette.Day=>new Color32(52,79,190,255),
+            SoundSmithStudio.Palette.Burgundy=>new Color32(255,193,132,255),
+            SoundSmithStudio.Palette.Lagoon=>new Color32(87,231,206,255),
+            _=>new Color32(255,187,89,255)
+        };
+        internal static Color Mint => SoundSmithStudio.Skin switch {
+            SoundSmithStudio.Palette.Day=>new Color32(0,115,110,255),
+            SoundSmithStudio.Palette.Burgundy=>new Color32(255,152,186,255),
+            SoundSmithStudio.Palette.Lagoon=>new Color32(131,194,255,255),
+            _=>new Color32(85,213,196,255)
+        };
         readonly float min,max,reset;
         readonly FloatField field;
         readonly VisualElement face;
@@ -74,7 +84,7 @@ namespace Kinan.AudioKit.Editor
             p.BeginPath(); p.Arc(center,radius,135,405); p.Stroke();
             p.strokeColor=accent;
             if(a>135) { p.BeginPath(); p.Arc(center,radius,135,a); p.Stroke(); }
-            p.fillColor=new Color32(49,54,63,255);
+            p.fillColor=SoundSmithStudio.Skin==SoundSmithStudio.Palette.Day?new Color32(211,219,239,255):new Color32(49,54,63,255);
             p.BeginPath(); p.Arc(center,radius-4,0,360); p.Fill();
             var dir=new Vector2(Mathf.Cos(a*Mathf.Deg2Rad),Mathf.Sin(a*Mathf.Deg2Rad));
             p.lineWidth=2;
@@ -85,10 +95,53 @@ namespace Kinan.AudioKit.Editor
     internal sealed class Waveform : VisualElement
     {
         readonly float[] peaks=new float[640];
-        internal Waveform(AudioClip clip)
+        readonly float length;
+        float position,marker,hover=-1;
+        readonly Label stamp;
+        internal static string Time(float t)=>$"{(int)t/60:00}:{(int)t%60:00}.{(int)(t*10)%10}";
+        internal void Move(float seconds,float start)
+        {
+            position=Mathf.Clamp(seconds,0,length);
+            marker=start;
+            MarkDirtyRepaint();
+        }
+        internal Waveform(AudioClip clip,float seconds,float startTime,Action<float> seek)
         {
             AddToClassList("wave");
-            if(clip && clip.loadType==AudioClipLoadType.DecompressOnLoad && clip.loadState==AudioDataLoadState.Loaded)
+            length=Mathf.Max(.001f,clip.length);
+            focusable=true;
+            Move(seconds,startTime);
+            stamp=new Label(){pickingMode=PickingMode.Ignore};
+            stamp.AddToClassList("timestamp");
+            stamp.style.display=DisplayStyle.None;
+            Add(stamp);
+            float At(float x)=>Mathf.Clamp(x/Mathf.Max(1,contentRect.width)*length,0,length-.001f);
+            RegisterCallback<PointerMoveEvent>(e=>{
+                hover=e.localPosition.x;
+                stamp.text=Time(At(hover));
+                stamp.style.left=Mathf.Clamp(hover-32,0,Mathf.Max(0,contentRect.width-66));
+                stamp.style.display=DisplayStyle.Flex;
+                MarkDirtyRepaint();
+            });
+            RegisterCallback<PointerLeaveEvent>(e=>{ hover=-1; stamp.style.display=DisplayStyle.None; MarkDirtyRepaint(); });
+            RegisterCallback<PointerDownEvent>(e=>{if(e.button==0){ Focus(); seek(At(e.localPosition.x)); e.StopPropagation(); }});
+            RegisterCallback<KeyDownEvent>(e=>{
+                if(e.keyCode!=KeyCode.LeftArrow && e.keyCode!=KeyCode.RightArrow) return;
+                seek(Mathf.Clamp(position+(e.keyCode==KeyCode.LeftArrow?-1:1)*(e.shiftKey?.1f:1),0,length-.001f));
+                e.StopPropagation();
+            });
+            var imported=clip ? Audition.ImportPeaks(clip) : null;
+            if(imported!=null && imported.Length>0)
+            {
+                for(int i=0;i<peaks.Length;i++)
+                {
+                    int start=(int)((long)i*imported.Length/peaks.Length);
+                    int end=(int)((long)(i+1)*imported.Length/peaks.Length);
+                    for(int j=start;j<Math.Max(end,start+1);j++)
+                        peaks[i]=Mathf.Max(peaks[i],Mathf.Abs(imported[j]));
+                }
+            }
+            else if(clip && clip.loadType==AudioClipLoadType.DecompressOnLoad && clip.loadState==AudioDataLoadState.Loaded)
             {
                 var chunk=new float[128*clip.channels];
                 for(int i=0;i<peaks.Length;i++)
@@ -105,14 +158,26 @@ namespace Kinan.AudioKit.Editor
             float w=contentRect.width,h=contentRect.height*.5f;
             if(w<=0) return;
             p.lineWidth=1.5f;
-            p.strokeColor=Dial.Gold;
+            float play=w*position/length;
+            var accent=Dial.Gold;
+            p.strokeColor=accent;
             p.BeginPath();
+            bool past=false;
             for(float x=1;x<w;x+=3)
             {
+                if(!past && x>play){p.Stroke();p.BeginPath();p.strokeColor=new Color32(133,151,177,255);past=true;}
                 float v=Mathf.Max(.65f,peaks[(int)(x*peaks.Length/w)]*(h-5));
                 p.MoveTo(new Vector2(x,h-v)); p.LineTo(new Vector2(x,h+v));
             }
             p.Stroke();
+            void Line(float x,Color c,float width)
+            {
+                p.lineWidth=width; p.strokeColor=c; p.BeginPath();
+                p.MoveTo(new Vector2(x,0));p.LineTo(new Vector2(x,h*2));p.Stroke();
+            }
+            if(marker>0) Line(w*marker/length,Dial.Mint,3);
+            Line(Math.Max(1,play),accent,2);
+            if(hover>=0) Line(hover,accent,1);
         }
     }
 

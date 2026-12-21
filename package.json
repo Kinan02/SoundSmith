@@ -1,8 +1,8 @@
 {
-  "name": "com.kinanalesh.audiokit",
-  "version": "0.1.0",
-  "displayName": "Kinan AudioKit",
-  "description": "Pooled game audio, cue design, offline rendering and diagnostics for Unity.",
+  "name": "com.kinanalesh.soundsmith",
+  "version": "0.2.0",
+  "displayName": "SoundSmith",
+  "description": "Sound design, live preview, pooled playback and performance monitoring for Unity games.",
   "unity": "6000.3",
   "author": {
     "name": "Kinan Alesh"

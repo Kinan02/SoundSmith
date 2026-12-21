@@ -11,7 +11,7 @@ jobs:
       - name: Check archive layout
         run: |
           tar tzf "$RUNNER_TEMP"/kit/*.tgz > "$RUNNER_TEMP/list"
-          for entry in package.json Runtime/Audio.cs Editor/AudioStudio.cs Documentation~/Guide.md AI_HANDOFF.md; do
+          for entry in package.json Runtime/Audio.cs Editor/SoundSmithStudio.cs Documentation~/Guide.md AI_HANDOFF.md; do
             grep -Fx "package/$entry" "$RUNNER_TEMP/list"
           done
       - uses: actions/upload-artifact@v4

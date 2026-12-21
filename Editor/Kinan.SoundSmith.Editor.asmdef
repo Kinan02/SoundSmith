@@ -1,0 +1,10 @@
+{
+  "name": "Kinan.SoundSmith.Editor",
+  "rootNamespace": "Kinan.SoundSmith",
+  "references": [
+    "Kinan.SoundSmith"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

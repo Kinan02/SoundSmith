@@ -7,11 +7,11 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.UIElements;
-using static Kinan.AudioKit.Editor.AudioStudio;
+using static Kinan.SoundSmith.Editor.SoundSmithStudio;
 
-namespace Kinan.AudioKit.Editor
+namespace Kinan.SoundSmith.Editor
 {
-    [FilePath("ProjectSettings/KinanAudioKitReview.asset",FilePathAttribute.Location.ProjectFolder)]
+    [FilePath("ProjectSettings/SoundSmithReview.asset",FilePathAttribute.Location.ProjectFolder)]
     internal sealed class Rights : ScriptableSingleton<Rights>
     {
         [Serializable] internal sealed class Record
@@ -26,7 +26,7 @@ namespace Kinan.AudioKit.Editor
         }
         [SerializeField] bool enabledReview;
         [SerializeField] List<Record> records=new List<Record>();
-        static string OnlineKey=>"Kinan.AudioKit.AudD."+Hash128.Compute(Application.dataPath);
+        static string OnlineKey=>"Kinan.SoundSmith.AudD."+Hash128.Compute(Application.dataPath);
         internal static bool Enabled
         {
             get=>instance.enabledReview;
@@ -80,7 +80,7 @@ namespace Kinan.AudioKit.Editor
             var f=new TextField(name){value=value??"",isDelayed=true};
             f.RegisterValueChangedCallback(e=>{change(e.newValue); instance.Store();}); p.Add(f);
         }
-        internal static void Draw(AudioStudio studio,VisualElement page)
+        internal static void Draw(SoundSmithStudio studio,VisualElement page)
         {
             if(!Enabled) return;
             studio.Heading("Audio rights","Optional local inventory. A match does not prove infringement. No match does not establish permission. Review your licenses independently.");
@@ -129,7 +129,7 @@ namespace Kinan.AudioKit.Editor
             var request=pending; pending=null;
             request?.Abort();
         }
-        static void Recognize(Record r,AudioStudio studio,Action refresh)
+        static void Recognize(Record r,SoundSmithStudio studio,Action refresh)
         {
             if(!Online || pending!=null) return;
             string key=Environment.GetEnvironmentVariable("AUDD_API_TOKEN");

@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Propose a focused addition to AudioKit
+about: Propose a focused addition to SoundSmith
 ---
 ## What are you trying to achieve?
 

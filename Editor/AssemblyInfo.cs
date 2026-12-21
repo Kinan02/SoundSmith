@@ -1,2 +1,2 @@
 using System.Runtime.CompilerServices;
-[assembly: InternalsVisibleTo("Kinan.AudioKit.Editor.Tests")]
+[assembly: InternalsVisibleTo("Kinan.SoundSmith.Editor.Tests")]

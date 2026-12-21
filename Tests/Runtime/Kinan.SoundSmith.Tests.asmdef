@@ -1,8 +1,8 @@
 {
-  "name": "Kinan.AudioKit.Tests",
-  "rootNamespace": "Kinan.AudioKit",
+  "name": "Kinan.SoundSmith.Tests",
+  "rootNamespace": "Kinan.SoundSmith",
   "references": [
-    "Kinan.AudioKit"
+    "Kinan.SoundSmith"
   ],
   "includePlatforms": [],
   "optionalUnityReferences": [

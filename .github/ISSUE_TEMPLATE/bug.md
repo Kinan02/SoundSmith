@@ -4,7 +4,7 @@ about: Report playback, tooling or installation problems
 ---
 ## Setup
 
-Unity version, AudioKit version, platform, install method, profile and enabled options
+Unity version, SoundSmith version, platform, install method, profile and enabled options
 
 ## Steps
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<title>Kinan AudioKit</title>
-<rect width="128" height="128" rx="28" fill="#191d25"/>
-<path d="M22 56v16m21-35v54m21-69v84m21-72v60m21-42v24" stroke="#ffba54" stroke-width="12" stroke-linecap="round"/>
+<title>SoundSmith</title><rect width="128" height="128" rx="26" fill="#11151c"/>
+<path fill="#ffbb59" d="M12 61h104v8l-9 4c-9 3-17 11-17 17v4l10 5v6H41v-6l12-5v-6c0-6-4-10-10-10C28 78 17 71 12 61Z"/>
+<path stroke="#ffbb59" stroke-linecap="round" stroke-width="7" d="M42 46v3m12-16v16m12-29v29m12-20v20m12-9v9"/>
 </svg>

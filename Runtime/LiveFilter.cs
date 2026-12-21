@@ -1,6 +1,6 @@
 using System.Threading;
 using UnityEngine;
-namespace Kinan.AudioKit
+namespace Kinan.SoundSmith
 {
     // Single writer on the main thread. The audio callback skips a torn snapshot.
     internal sealed class LiveFilter : MonoBehaviour

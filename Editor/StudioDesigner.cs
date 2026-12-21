@@ -5,96 +5,131 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Kinan.AudioKit.Editor
+namespace Kinan.SoundSmith.Editor
 {
-    public sealed partial class AudioStudio
+    public sealed partial class SoundSmithStudio
     {
-        void SelectCue(AudioCue sound)
+        void SelectSound(Sound sound)
         {
-            Stop(); cue=sound; variation=0; original=false; Go("Designer");
+            if(!SelectForEdit(sound)) return;
+            Go("Designer");
         }
-        void NewCue(AudioClip clip)
+        void NewSound(AudioClip clip)
         {
-            const string root="Assets/KinanAudioKit/Cues";
+            if(!ResolveChanges()) return;
+            const string root="Assets/SoundSmith/Sounds";
             Directory.CreateDirectory(root);
             AssetDatabase.Refresh();
             string path=AssetDatabase.GenerateUniqueAssetPath(root+"/"+(clip?clip.name:"New Sound")+".asset");
-            var sound=CreateInstance<AudioCue>();
+            var sound=CreateInstance<Sound>();
             if(clip) sound.clips=new[]{clip};
             AssetDatabase.CreateAsset(sound,path);
             EditorGUIUtility.PingObject(sound);
-            SelectCue(sound);
+            SelectSound(sound);
         }
-        void Library()
+        // A sound is a standalone .asset. Never trash an imported source or a subasset's container.
+        internal static bool TrashSound(Sound sound,Func<string,bool> confirm,Action beforeTrash)
         {
-            Heading("Sound library","Drop a clip below to create a cue. Your assets stay under Assets/KinanAudioKit.");
-            var drop=Card(page,"Add a sound");
-            Asset<AudioClip>(drop,"Drop audio here",null,c=>{if(c) NewCue(c);});
-            Btn(drop,"New empty cue",()=>NewCue(null));
-            var search=new TextField("Search cues");
-            page.Add(search);
-            var results=Box(page,"results");
-            var sounds=AssetDatabase.FindAssets("t:AudioCue",new[]{"Assets"}).Select(id=>AssetDatabase.LoadAssetAtPath<AudioCue>(AssetDatabase.GUIDToAssetPath(id))).Where(s=>s).OrderBy(s=>s.name).ToArray();
-            void List(string query)
-            {
-                results.Clear();
-                foreach(var s in sounds)
-                {
-                    if(s.name.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0) continue;
-                    var row=Row(results);
-                    Btn(row,s.name,()=>SelectCue(s),AssetDatabase.GetAssetPath(s)).style.flexGrow=1;
-                    Text(row,s.bus+"   /   "+s.processing+"   ·   "+s.clips.Length+" clips","pill");
-                }
-                if(results.childCount==0) Text(results,"No cues here yet. Create one above or try another search.");
-            }
-            List(""); search.RegisterValueChangedCallback(e=>List(e.newValue));
+            string path=AssetDatabase.GetAssetPath(sound);
+            if(!sound || !path.StartsWith("Assets/",StringComparison.Ordinal) ||
+               !path.EndsWith(".asset",StringComparison.OrdinalIgnoreCase) || !AssetDatabase.IsMainAsset(sound)
+               || AssetDatabase.LoadAllAssetsAtPath(path).Length!=1)
+                throw new InvalidOperationException("Only a standalone sound in this project's Assets can be deleted.");
+            if(!confirm(path)) return false;
+            beforeTrash?.Invoke();
+            if(!AssetDatabase.MoveAssetToTrash(path))
+                throw new IOException("Unity could not move this sound to the trash. Check file permissions: "+path);
+            return true;
+        }
+
+        void DeleteButton(VisualElement parent,Sound sound)
+        {
+            var button=Btn(parent,"Delete Sound",()=>{
+                bool current=sound==asset;
+                string name=sound.name;
+                if(!TrashSound(sound,path=>EditorUtility.DisplayDialog("Delete "+name+"?",
+                    "Move this sound to the trash?\n\n"+path+
+                    "\n\nOriginal recordings and baked WAVs will stay. References to this sound in scenes, prefabs and catalogs will be missing.",
+                    "Delete Sound","Cancel"),()=>{ if(current) Stop(); })) return;
+                if(current) { Begin(null); Audition.ClearCache(); }
+                Go("Library");
+                Notice("Moved "+name+" to the trash. Audio clips were kept.");
+            },"Remove only this sound asset. The original and baked clips stay in the project.");
+            button.AddToClassList("danger");
         }
         void Stop()
         {
-            auditionAt=0; playing=false; audition.Stop(); Audition.Stop();
+            playing=false;
+            Audition.Stop();
+            playhead=cue?cue.startSeconds:0;
+            RefreshTransport();
+        }
+        void PreviewSide(bool source)
+        {
+            original=source;
+            page.Q<Button>("preview-original")?.EnableInClassList("primary",source);
+            page.Q<Button>("preview-edited")?.EnableInClassList("primary",!source);
+            Preview();
         }
         void Preview()
         {
-            Stop();
-            Safe(()=>{
-                if(!Clip) throw new InvalidOperationException("Add a source clip first.");
-                if(Application.isPlaying && !original)
-                {
-                    audition=Audio.Play(cue); playing=audition.IsValid;
-                    Notice(playing ? "Playing through the game pool." : "Request rejected. Check playback rules and available sources.");
-                }
-                else
-                {
-                    Audition.Play(cue,original,repeat,variation);
-                    playing=true;
-                    Notice(original ? "A   /   Source recording" : "B   /   Processed preview  ·  first 20 seconds");
-                }
-            });
+            playing=false;
+            Audition.Stop();
+            if(!Clip) throw new InvalidOperationException("Add a source clip first.");
+            Audition.Play(cue,original,variation,playhead);
+            playing=true;
+            RefreshTransport();
+            Notice(original?"Original recording":"Edited preview  /  "+cue.processing);
         }
         void Update()
         {
             if(!playing) return;
-            if(auditionAt>0 && EditorApplication.timeSinceStartup>=auditionAt) Preview();
-            else if(auditionAt==0 && !audition.IsValid && !Audition.Playing)
+            try
             {
-                playing=false;
-                if(Application.isPlaying && repeat && !original && cue && cue.cooldown<=0) Preview();
+                Audition.Pump();
+                playhead=Audition.Position;
+                if(Audition.Finished || !Audition.Playing) { Stop(); return; }
+                RefreshTransport();
             }
+            catch(Exception e) { Stop(); Notice(e.Message); }
+        }
+        void SyncPreview()
+        {
+            if(!cue) return;
+            if(Application.isPlaying && asset) Audio.RefreshSound(asset,cue);
+            if(!playing) return;
+            if(!Clip) Stop();
+            else Audition.Configure(cue,original);
         }
         void Change(Action change,bool rebuild=false)
         {
+            var clip=Clip;
+            var mode=cue.processing;
             Undo.RecordObject(cue,"Edit sound");
-            change(); EditorUtility.SetDirty(cue);
-            if(Application.isPlaying) Audio.RefreshCue(cue);
-            if(playing && !original && !Application.isPlaying) auditionAt=EditorApplication.timeSinceStartup+.16;
+            change();
+            if(clip!=Clip) { Stop(); Audition.ClearCache(); }
+            else if(mode!=cue.processing && playing && !original) Safe(Preview);
+            SyncPreview();
             if(rebuild) RebuildInPlace();
-            Notice(cue.processing==Processing.Baked ? "Changes to tone or source require a new bake." : "Edited   /   Ctrl or Cmd + Z to undo");
+            RefreshDirty();
+        }
+        void ChangeTone(Action edit)
+        {
+            bool activate=cue.processing!=Processing.Live;
+            Change(()=>{ cue.processing=Processing.Live; edit(); },false);
+            if(activate)
+            {
+                page.Q<EnumField>("processing")?.SetValueWithoutNotify(Processing.Live);
+                Notice("Live preview enabled. Save to use Live or bake the updated tone.");
+            }
         }
         void RebuildInPlace()
         {
+            if(page==null) return;
             var offset=page.scrollOffset;
             Build();
-            page.schedule.Execute(()=>page.scrollOffset=offset).StartingIn(40);
+            var view=page;
+            view.schedule.Execute(()=>view.scrollOffset=offset).StartingIn(40);
         }
         VisualElement Section(string title,string hint,bool open=true)
         {
@@ -104,31 +139,34 @@ namespace Kinan.AudioKit.Editor
         }
         void Knob(VisualElement row,string label,float val,float min,float max,float reset,Action<float> apply,string tip,bool teal=false)
         {
-            var d=new Dial(label,val,min,max,reset,v=>Change(()=>apply(v)),teal?Dial.Mint:Dial.Gold);
+            var d=new Dial(label,val,min,max,reset,v=>{
+                if(teal) ChangeTone(()=>apply(v));
+                else Change(()=>apply(v));
+            },teal?Dial.Mint:Dial.Gold);
             d.tooltip=Tips?$"{tip}\nDefault {reset:0.##}  •  Double-click to reset  •  Shift for precision":"";
             row.Add(d);
         }
         void Designer()
         {
-            Heading(cue?cue.name:"Sound designer","Shape a cue, audition it and compare with the source.");
+            Heading(cue?cue.name:"Sound Designer","Compare the original and edited sound. Click the waveform to jump to a time.");
             if(!cue)
             {
-                Asset<AudioCue>(page,"Select a cue",null,SelectCue);
+                Asset<Sound>(page,"Select a sound",null,SelectSound);
                 Btn(page,"Open library",()=>Go("Library"),primary:true); return;
             }
             var preview=Box(page,"card");
             var row=Row(preview);
-            Btn(row,"Play",Preview,"Space to audition. Game previews respect the voice pool.",true);
-            Btn(row,"Stop",Stop);
-            Btn(row,original?"A   Original":"B   Processed",()=>{original=!original; Build(); Preview();},"Compare the source recording and current settings.");
-            Check(row,"Repeat",repeat,b=>{repeat=b; if(playing) Preview();},"Repeat the editor preview.");
-            Space(row); Btn(row,"Save",()=>{AssetDatabase.SaveAssetIfDirty(cue); Notice("Saved "+cue.name);});
-            preview.Add(new Waveform(Clip));
+            Btn(row,"A   Original",()=>PreviewSide(true),"Play the selected recording without edits.",original).name="preview-original";
+            Btn(row,"B   Edited",()=>PreviewSide(false),"Play with the sound settings. Choose Live for EQ and reverb.",!original).name="preview-edited";
+            Btn(row,"Stop",Stop,"Stop playback. Space replays the last side you chose.");
+            LoopControl(row,asset);
+            Space(row); DeleteButton(row,asset);
+            Transport(preview,asset,Clip,true);
             if(Clip) Text(preview,$"{Clip.name}    /    {Clip.length:0.00} s    /    {Clip.frequency/1000f:0.#} kHz    /    {Clip.channels} ch");
             if(cue.clips.Length>1)
             {
                 var choice=new PopupField<string>("Preview variation",cue.clips.Select((c,i)=>(i+1)+"   "+(c?c.name:"Empty")).ToList(),variation);
-                choice.RegisterValueChangedCallback(e=>{variation=choice.index; RebuildInPlace();}); preview.Add(choice);
+                choice.RegisterValueChangedCallback(e=>{Stop(); variation=choice.index; playhead=cue.startSeconds; RebuildInPlace();}); preview.Add(choice);
             }
             var src=Section("Source clips","Each trigger picks one clip at random. Use similar levels across variations.",!Clip);
             for(int i=0;i<cue.clips.Length;i++)
@@ -151,19 +189,18 @@ namespace Kinan.AudioKit.Editor
                 Knob(more,"Pan ±",cue.panVariation,0,1,0,v=>cue.panVariation=v,"Random stereo position per play.");
                 Knob(more,"Fade in (s)",cue.fadeIn,0,5,0,v=>cue.fadeIn=v,"Seconds to reach full volume.");
             }
-            Choice(play,"Bus",cue.bus,e=>Change(()=>cue.bus=(AudioBus)e),"Mix this cue with other sounds of the same kind.");
-            Check(play,"Loop",cue.loop,b=>Change(()=>cue.loop=b,true),"Repeat until stopped.");
+            Choice(play,"Bus",cue.bus,e=>Change(()=>cue.bus=(AudioBus)e),"Mix this sound with other sounds of the same kind.");
+
             var fx=Section("Tone & room","Live uses an effect slot. Bake renders new WAVs. Dry skips processing.");
-            Choice(fx,"Processing",cue.processing,e=>Change(()=>cue.processing=(Processing)e,true),"Use Live to hear EQ and reverb as you edit.");
+            Choice(fx,"Processing",cue.processing,e=>Change(()=>cue.processing=(Processing)e,true),"Tone edits switch to Live. Bake again to freeze the result.").name="processing";
             var buttons=Row(fx);
-            Btn(buttons,"Bake WAV",()=>{ Stop(); AudioRender.Bake(cue); RebuildInPlace(); Notice("Baked into Assets/KinanAudioKit/Baked"); },"Creates new files for all variations. Sources are preserved.",true);
+            Btn(buttons,"Bake WAV",Bake,"Save pending changes before baking new WAVs. Sources are preserved.",true);
             Btn(buttons,"Save preset",SavePreset);
-            Btn(buttons,"Reset tone",()=>Change(()=>cue.tone=Tone.Default,true));
-            Asset<TonePreset>(fx,"Load preset",null,p=>{if(p) Change(()=>cue.tone=p.tone,true);});
+            Btn(buttons,"Reset tone",()=>Change(()=>{cue.tone=Tone.Default;cue.processing=Processing.Live;},true));
+            Asset<TonePreset>(fx,"Load preset",null,p=>{if(p) Change(()=>{cue.tone=p.tone;cue.processing=Processing.Live;},true);});
             if(cue.processing==Processing.Baked && (cue.baked.Length==0 || cue.bakeVersion!=AudioRender.Stamp(cue)))
                 Text(fx,"Bake missing or outdated. Render again to include the latest edits.");
-            if(cue.processing!=Processing.Live)
-                Btn(fx,"Enable live editing",()=>Change(()=>cue.processing=Processing.Live,true));
+            Text(fx,"Editing tone or reverb activates Live. Bake again to update processed files.");
             var eq=Row(fx);
             var t=cue.tone;
             Knob(eq,"Bass dB",t.bass,-12,12,0,v=>cue.tone.bass=v,"Low frequencies around 105 Hz. Try +3 for weight.",true);
@@ -179,19 +216,19 @@ namespace Kinan.AudioKit.Editor
             }
             var reverb=Section("Reverb","Try Size 0.7 and Mix 0.25 for a hall. Mix 0 bypasses the room.");
             var room=Row(reverb);
-            Knob(room,"Size",t.size,0,1,.5f,v=>cue.tone.size=v,"Spacing between echoes. Higher values suggest larger rooms.");
-            Knob(room,"Mix",t.mix,0,1,0,v=>cue.tone.mix=v,"Balance dry and reflected sound. Reverb adds DSP cost.");
-            Knob(room,"Decay (s)",t.decay,.1f,8,1.5f,v=>cue.tone.decay=v,"How long reflections take to fade.");
+            Knob(room,"Size",t.size,0,1,.5f,v=>cue.tone.size=v,"Spacing between echoes. Higher values suggest larger rooms.",true);
+            Knob(room,"Mix",t.mix,0,1,0,v=>cue.tone.mix=v,"Balance dry and reflected sound. Reverb adds DSP cost.",true);
+            Knob(room,"Decay (s)",t.decay,.1f,8,1.5f,v=>cue.tone.decay=v,"How long reflections take to fade.",true);
             if(Advanced)
             {
                 var echoes=Row(reverb);
-                Knob(echoes,"Pre-delay",t.preDelay,0,120,12,v=>cue.tone.preDelay=v,"Milliseconds before the first reflection.");
-                Knob(echoes,"Diffusion",t.diffusion,0,1,.65f,v=>cue.tone.diffusion=v,"Spread energy across delay lines.");
-                Knob(echoes,"Density",t.density,0,1,.8f,v=>cue.tone.density=v,"Tighter spacing for denser reflections.");
+                Knob(echoes,"Pre-delay",t.preDelay,0,120,12,v=>cue.tone.preDelay=v,"Milliseconds before the first reflection.",true);
+                Knob(echoes,"Diffusion",t.diffusion,0,1,.65f,v=>cue.tone.diffusion=v,"Spread energy across delay lines.",true);
+                Knob(echoes,"Density",t.density,0,1,.8f,v=>cue.tone.density=v,"Tighter spacing for denser reflections.",true);
                 echoes=Row(reverb);
-                Knob(echoes,"Reflections",t.reflections,0,1,.28f,v=>cue.tone.reflections=v,"Early reflection level.");
-                Knob(echoes,"Damping",t.damping,0,1,.5f,v=>cue.tone.damping=v,"Soften high frequencies in the tail.");
-                Knob(echoes,"Damp Hz",t.dampingFrequency,500,18000,6000,v=>cue.tone.dampingFrequency=v,"Damping frequency.");
+                Knob(echoes,"Reflections",t.reflections,0,1,.28f,v=>cue.tone.reflections=v,"Early reflection level.",true);
+                Knob(echoes,"Damping",t.damping,0,1,.5f,v=>cue.tone.damping=v,"Soften high frequencies in the tail.",true);
+                Knob(echoes,"Damp Hz",t.dampingFrequency,500,18000,6000,v=>cue.tone.dampingFrequency=v,"Damping frequency.",true);
             }
             var spatial=Section("Spatial audio","Applies to positional playback. Distance is in world units.",false);
             var dist=Row(spatial);

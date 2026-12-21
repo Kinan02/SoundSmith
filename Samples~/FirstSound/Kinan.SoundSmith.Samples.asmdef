@@ -1,0 +1,8 @@
+{
+  "name": "Kinan.SoundSmith.Samples",
+  "rootNamespace": "Kinan.SoundSmith",
+  "references": [
+    "Kinan.SoundSmith"
+  ],
+  "includePlatforms": []
+}

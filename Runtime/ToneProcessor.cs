@@ -1,6 +1,6 @@
 using System;
 
-namespace Kinan.AudioKit
+namespace Kinan.SoundSmith
 {
     /// <summary>Stateful mono/stereo biquads and four-line feedback room. Own one per stream.</summary>
     public sealed class ToneProcessor

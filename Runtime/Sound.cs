@@ -1,11 +1,12 @@
 using System;
 using UnityEngine;
 
-namespace Kinan.AudioKit
+namespace Kinan.SoundSmith
 {
     /// <summary>Sound definition. Assign at least one clip. Variations are picked on each trigger.</summary>
-    [CreateAssetMenu(menuName="Kinan AudioKit/Audio Cue",fileName="New Sound")]
-    public sealed class AudioCue : ScriptableObject
+    [CreateAssetMenu(menuName="SoundSmith/Sound",fileName="New Sound")]
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Kinan.AudioKit", "Kinan.AudioKit", "AudioCue")]
+    public sealed class Sound : ScriptableObject
     {
         public AudioClip[] clips = Array.Empty<AudioClip>();
         public AudioBus bus = AudioBus.Gameplay;
@@ -14,6 +15,16 @@ namespace Kinan.AudioKit
         [Range(-1,1)] public float pan;
         [Range(0,1)] public float volumeVariation, pitchVariation, panVariation;
         public bool loop;
+        /// <summary>Source seconds skipped on the first pass. Subsequent loops play the full clip.</summary>
+        [Min(0)] public float startSeconds;
+        internal double StartOffset(double length, double elapsed, float speed)
+        {
+            if(!double.IsFinite(length) || length<=0 || !float.IsFinite(startSeconds) ||
+                startSeconds<0 || startSeconds>=length) return -1;
+            double offset=startSeconds+Math.Max(0,elapsed)*speed;
+            if(offset<length) return offset;
+            return loop ? offset%length : -1;
+        }
         [Min(0)] public float fadeIn;
         [Range(0,256)] public int priority = 128;
         [Range(1,64)] public int maxInstances = 8;

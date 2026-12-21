@@ -1,11 +1,11 @@
 using UnityEngine;
 
-namespace Kinan.AudioKit.Samples
+namespace Kinan.SoundSmith.Samples
 {
     /// <summary>Add to a GameObject. Use the component context menu in Play Mode to try the other actions.</summary>
     public sealed class FirstSound : MonoBehaviour
     {
-        public AudioCue sound;
+        public Sound sound;
         public SoundCatalog catalog;
         public int soundId=1;
         VoiceHandle current;

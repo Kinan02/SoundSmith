@@ -1,9 +1,9 @@
 {
-  "name": "Kinan.AudioKit.Editor.Tests",
-  "rootNamespace": "Kinan.AudioKit",
+  "name": "Kinan.SoundSmith.Editor.Tests",
+  "rootNamespace": "Kinan.SoundSmith",
   "references": [
-    "Kinan.AudioKit",
-    "Kinan.AudioKit.Editor"
+    "Kinan.SoundSmith",
+    "Kinan.SoundSmith.Editor"
   ],
   "includePlatforms": [
     "Editor"

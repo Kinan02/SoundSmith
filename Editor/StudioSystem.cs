@@ -4,9 +4,9 @@ using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.UIElements;
 
-namespace Kinan.AudioKit.Editor
+namespace Kinan.SoundSmith.Editor
 {
-    public sealed partial class AudioStudio
+    public sealed partial class SoundSmithStudio
     {
         static void Int(VisualElement parent,string label,int initial,int min,int max,Action<int> change)
         {
@@ -48,7 +48,7 @@ namespace Kinan.AudioKit.Editor
                         $"Gameplay {b.Gameplay}      Music {b.music}      UI {b.ui}      Live FX up to {b.effects}");
                     Meter(card,b.sources,b.Gameplay,b.music,b.ui);
                     Text(card,$"Unity real voices {real}   ·   Headroom {headroom}   ·   Requested {requested.sources}");
-                    if(b.sources!=requested.sources) Text(card,"Limited by the device budget. AudioKit leaves Unity's global settings unchanged.");
+                    if(b.sources!=requested.sources) Text(card,"Limited by the device budget. SoundSmith leaves Unity's global settings unchanged.");
                 }
             }
             Refresh();
@@ -63,12 +63,12 @@ namespace Kinan.AudioKit.Editor
             Btn(row,"Use for both platforms",()=>{Config(()=>{config.custom=custom.Limit(256);config.mobile=config.desktop=QualityTier.Custom;config.headroom=headroom;}); Build();});
             var rules=Card(page,"Overload behavior");
             Check(rules,"Voice stealing",config.steal,x=>Config(()=>config.steal=x),"Replace a lower priority voice or the oldest equal priority voice.");
-            Check(rules,"Distance culling",config.cullDistant,x=>Config(()=>config.cullDistant=x),"Ignore triggers beyond the cue range.");
+            Check(rules,"Distance culling",config.cullDistant,x=>Config(()=>config.cullDistant=x),"Ignore triggers beyond the sound range.");
             Check(rules,"Dry fallback",config.dryFallback,x=>Config(()=>config.dryFallback=x),"Use ordinary playback if no live effect voice is available.");
         }
         void Mixer()
         {
-            Heading("Mixer","Set default levels or adjust the running pool without changing individual cues.");
+            Heading("Mixer","Set default levels or adjust the running pool without changing individual sounds.");
             var panel=Card(page,"Volume","Master scales every group. Zero mutes the group.");
             var strip=Row(panel);
             void Channel(AudioBus bus,float value,Action<float> apply)
@@ -105,7 +105,7 @@ namespace Kinan.AudioKit.Editor
             var hint=Text(card,"");
             var names=Text(Card(page,"Active sounds"),"");
             page.schedule.Execute(()=>{
-                if(!Audio.Initialized) {stats.text="Enter Play Mode and play a cue to begin."; detail.text=hint.text=names.text=""; meter.Clear();return;}
+                if(!Audio.Initialized) {stats.text="Enter Play Mode and play a sound to begin."; detail.text=hint.text=names.text=""; meter.Clear();return;}
                 var b=Audio.Capacity;
                 stats.text=$"{Audio.Active} / {b.sources} active       {Audio.LiveEffects} / {b.effects} live FX       Peak {Audio.Peak}";
                 meter.Clear(); Meter(meter,b.sources,Audio.Active);
@@ -119,7 +119,7 @@ namespace Kinan.AudioKit.Editor
         void Multiplayer()
         {
             Heading("Multiplayer","Define stable sound IDs once and use the same catalog on each client.");
-            var c=Card(page,"Event catalog","Assign a unique positive ID to each cue. Never reuse an ID for a different sound.");
+            var c=Card(page,"Event catalog","Assign a unique positive ID to each sound. Never reuse an ID for a different sound.");
             Btn(c,"Create catalog",()=>{
                 string path=EditorUtility.SaveFilePanelInProject("New catalog","Sound Catalog","asset","Choose a location.");
                 if(path=="") return;

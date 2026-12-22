@@ -4,7 +4,7 @@ Moving from Kinan AudioKit? Read the [migration guide](Migration.md) first.
 
 ## Install once
 
-Use Unity 6000.3 or later. In **Window → Package Management → Package Manager**, open the plus menu and choose **Install package from tarball** for the release .tgz. Alternatively, choose **Install package from disk** and select package.json in a checkout, or **Install package from git URL** with a repository URL and tag. For traditional installation double-click the .unitypackage and import all required files. Keep only one installation. Remove the old package code before switching. Keep your Sounds, Resources and Baked folders.
+Use Unity 6000.3 or later. In **Window → Package Management → Package Manager**, open the plus menu and choose **Install package from tarball** for the release .tgz. Alternatively, choose **Install package from disk** and select package.json in a checkout, or **Install package from git URL** with a repository URL and tag. For traditional installation double-click the .unitypackage and import all required files. Keep only one installation. Remove the old package code before switching. Keep your Sounds, Imports, Resources, Mixes and Baked folders.
 
 ## Your first five minutes
 
@@ -18,6 +18,30 @@ The **First Sound** example is available in Package Manager → Samples. Import 
 
 ![A music track in Sound Designer](media/Designer.png)
 
+## Unity toolbar
+
+![SoundSmith beside the Play controls](media/Toolbar.png)
+
+**Click SoundSmith** beside Unity’s Play controls to open the Quick Panel. Right-click the button to focus Studio directly. Escape or a click outside the panel dismisses it. If the toolbar layout hides the button, open **Window → SoundSmith → SoundSmith Studio → Settings → Unity toolbar** and turn on **Show toolbar button**. You can also use Unity’s toolbar customization menu to reposition the button.
+
+![Recent sounds in Edit Mode](media/QuickPanel.png)
+
+- **Edit Mode** shows up to three recent Sounds for this project. The small triangle plays one edited take from the saved Sound, even if it loops. Press the square to stop. Click a name to open Designer. Closing the panel stops its preview. Use Studio for unsaved edits.
+- **Play Mode** shows active voices, capacity, peak, live effects, dropped requests and steals. A colored dot on the toolbar means the current pool has dropped requests. Open Monitor for individual playback decisions. Viewing the panel does not start the audio pool.
+- **Settings** lets you hide the name for a compact icon, link or independently choose a palette, turn off recent Sounds and warnings, and adjust shine duration from 250 to 1,500 ms. The default 500 ms sweep runs on hover or keyboard focus. Occasionally also runs it every 14 seconds. Turn off Interface animations to disable all sweeps.
+
+### Drop recordings on SoundSmith
+
+Drag one or more MP3 or WAV files from the Project window or your desktop onto the toolbar button. The border changes color for a supported drop. The Studio prompts you about unsaved edits before importing anything.
+
+| Dropped item | Result |
+|---|---|
+| An existing project clip | The Sound references the existing AudioClip. |
+| An external MP3 or WAV | A copy is imported under `Assets/SoundSmith/Imports`. The external original is untouched. |
+| Multiple recordings | One Sound per supported recording. Designer opens the first successful result. Find the rest in Library. |
+
+New Sounds are saved under `Assets/SoundSmith/Sounds`. Name collisions get unique filenames. Check the Studio footer if an item was skipped. Removing a Sound leaves its source clips intact.
+
 ## Sound Library
 
 ![Library with per-sound playback, Loop and Delete Sound](media/Library.png)
@@ -29,7 +53,7 @@ Search by name. Click **Play** to listen to the edited sound or **Stop** to retu
 1. Hover over the waveform of a two-minute track. About a quarter of the way across, the label shows **00:32.0**.
 2. Click there to play from that time. The arrow keys move one second on a focused waveform. Hold Shift to step by a tenth of a second.
 3. For an in-game starting point, open Sound Designer and press **Set Start** at the position you want. A second marker records the choice. Continue listening elsewhere without moving it.
-4. Save to use that point on the first pass. The seconds refer to the source recording, even when pitch changes. Make sure the position is inside every variation. Loop repeats from 00:00. **Reset** and Save restore the intro.
+4. Save to use that point on the first pass. The seconds refer to the source recording, even when pitch changes. Make sure the position is inside every variation. By default Loop repeats from 00:00. An active loop region narrows playback to that range. **Reset** and Save restore the intro.
 
 ### Save or discard
 
@@ -73,6 +97,41 @@ Play imported mono or stereo WAV and MP3 files in Edit Mode. **B Edited** plays 
 
 Both buttons use the same Studio transport in Edit and Play Mode. Gameplay uses the runtime voice pool. Compare the same clip at base pitch and volume with neutral bus levels and no variations. Test randomization, 3D, mixer routing and the live effect budget in a real scene. Device output and resampling can also affect the result.
 
+## Pitch movement
+
+![Sound Designer with the pitch movement checkbox enabled](media/PitchMovement.png)
+
+1. Select a Sound in the Library. Open **Playback** and check **Pitch movement**.
+2. Choose **Back And Forth**, set **From** to 0.8, **To** to 1.2 and **Seconds / move** to 1. Turn on **Loop** for a short clip.
+3. Press **B Edited** in Edit Mode. The pitch rises for one second and falls for one second. Drag either dial while listening. Shorten the time to speed up the sweep.
+4. Use **A Original** to compare, then **Save** or **Discard**.
+
+[Play a short demo rendered by SoundSmith](media/Pitch-Movement.wav). Hear One Way at 0 seconds, Back and Forth at 3.25 seconds, then Random Glide at 6.5 seconds.
+
+| Mode | What happens | Try it for |
+|---|---|---|
+| One Way | Moves once, then holds. Swap the endpoints to move down. | A power-up or engine shutdown |
+| Back And Forth | Reverses direction at each endpoint | A warning siren |
+| Random Glide | Picks a new target in the range each move and travels smoothly to it | Wind or unstable machinery |
+
+Pitch also changes playback speed and duration. **Pitch ±** shifts both endpoints once per play. Leave it at zero to use the exact range. The final speed stays between 0.1× and 3×. Movement starts with each trigger, continues through loops and pauses with the voice. Game playback updates each frame, so very fast sweeps may be less smooth at low frame rates.
+
+## Variations and layers
+
+- Open **Source clips**, add recordings and set relative weights. A weight of 3 plays about three times as often as 1. Zero excludes a take. **Avoid repeats** skips the last recording when an alternative exists. With two recordings this alternates them. Network events use the shared seed instead of local history.
+- **Balance loudness** measures the average signal level (RMS) and reduces louder takes to match the quietest audible take. Silence stays unchanged. This is a relative adjustment, not a broadcast loudness measurement. **Reset levels** removes it.
+- **Try 5 plays** auditions five independent triggers, including random pitch, pan and volume. Each take plays once even when Loop is enabled. Stop ends the sequence early.
+- Open **Layers** and add a recording. Try an impact with a quieter echo delayed by 0.15 seconds. Each layer has delay, pitch, volume and pan. The same layers overlay every variation. A mix over full scale is attenuated to protect peaks.
+- **Tone & room** offers Underwater, Cave, Radio, Telephone and Distant explosion. Each starts from neutral settings and switches to Live. Undo restores the previous tone.
+
+## Fades and loop regions
+
+Expand **Fades & loop region**. Enter a fade duration and click its curve to edit it. The horizontal axis runs from beginning to end, the vertical axis from silence to full volume. Fade in uses elapsed seconds. Natural fade out uses the last source seconds of a non-looping clip. A scripted fade-out uses the same curve with its own duration.
+
+Enable **Loop** and **Loop region**. Type In and Out times or set them from the waveform playhead. For a musical phrase from 12 to 16 seconds, both first and later passes stay in that range. Set Start inside it to adjust only the first pass. Pick matching edges near zero amplitude to avoid clicks. Every source must contain the selected range.
+
+**Save in Studio** after changing layers or regions. Studio renders a separate WAV for each variation under Assets/SoundSmith/Mixes. Your recordings stay intact. These files trade storage for a single voice per play. Keep them with the Sound when moving projects. Use **Rebuild mix** inside Layers after changing a source outside Studio. Check references before removing old files. Rendering supports mono/stereo and up to 32 million interleaved samples per source, with up to 16 million frames in a layered mix.
+
 ## Delete a sound
 
 Click **Delete Sound** on a Library row or in Designer. Verify the asset path before confirming. This moves only the sound ScriptableObject to the system trash. The original recordings and baked WAVs remain. Any scenes, emitters or catalogs referencing that sound will need a replacement. Use **Remove** inside Source clips to detach only one variation instead.
@@ -81,7 +140,7 @@ Click **Delete Sound** on a Library row or in Designer. Verify the asset path be
 
 **Dry** skips tone processing. Use **Live** for changing parameters during play. EQ uses three peaking filters and two cuts. The room uses a short early reflection and four feedback lines. **Bake WAV** renders new 16-bit PCM files including the tail. Loops use a preroll and preserve length. Edit clean loops at zero crossings. Rebaking preserves old files so undo and existing references remain safe. Remove obsolete files only after checking references. Baked sounds retain original references for editing, so check build size and import settings.
 
-For imported compressed or streaming audio, the first preview imports a temporary copy and removes it after decoding. SoundSmith keeps one decoded source in a temporary local file and reads small blocks as you listen. Allow free disk space for long tracks. The editor clears the cache when you change sounds or close Studio. The first listen may take longer on large files. Surround audio is folded into stereo for Edited preview. Your game import settings stay unchanged. For WAV baking, use mono/stereo Decompress On Load sources. The offline render limit is 32 million interleaved samples per source. Avoid baking long music in the editor. Output is clamped, so large boosts can distort. Save Preset copies tone parameters, and Load Preset applies a copy. EQ and reverb happen before pitch in a bake and after source playback in Live, so pitch changes can sound different.
+For imported compressed or streaming audio, the first preview imports a temporary copy and removes it after decoding. SoundSmith keeps one decoded source in a temporary local file and reads small blocks as you listen. Allow free disk space for long tracks. The editor clears the cache when you change sounds or close Studio. The first listen may take longer on large files. Surround audio is folded into stereo for Edited preview. Your game import settings stay unchanged. For WAV baking, use mono or stereo sources. Imported compressed files are decoded through a temporary copy. The offline render limit is 32 million interleaved samples per source. Avoid baking long music in the editor. Output is clamped, so large boosts can distort. Save Preset copies tone parameters, and Load Preset applies a copy. EQ and reverb happen before pitch in a bake and after source playback in Live, so pitch changes can sound different.
 
 ## Choose a budget
 
@@ -92,6 +151,16 @@ Start on Mobile Low for constrained phones, Mobile Balanced for typical devices 
 Choose a preset for each platform or choose Custom and save the sliders. **Use for both platforms** applies the custom values to both. Unity's current real-voice limit and headroom cap SoundSmith's pool. The editor previews the local limit. The player's limit can differ. The first segment is gameplay, followed by music and UI. Live effects share this pool. A voice can ring out after the source ends.
 
 Open **Monitor** during play. Dropped means capacity blocked a request. Throttled means cooldown or concurrency prevented it. Culled means outside the trigger range. Stolen means an existing request gave up a voice. If repeated hits dominate, reduce their Max instances or add a cooldown before raising the budget. Check DSP CPU and memory using Unity's Audio Profiler. Reinitialize at loading screens only.
+
+## Diagnose audio
+
+Open **More → Monitor** during playback. Sound Inspector keeps the latest 128 playback decisions and steals in the editor. Freeze the list to inspect voice numbers, cooldowns, instance limits, distance, priority and effect fallback. Clear history to focus on the next action. Review the budget hint before increasing the pool.
+
+![Diagnostics panel in SoundSmith Studio](media/Diagnostics.png)
+
+**More → Diagnostics → Scan library** checks saved assets, prefab emitters and catalog references. Review missing variations, outdated mixes and repeated clips. File comparison detects byte-identical recordings even when renamed. It does not recognize re-encoded copies. The memory estimate assumes all imported samples are decoded as 32-bit floats. Use Unity Profiler to measure actual device usage. Android and PC suggestions are advisory. Review import changes by ear.
+
+In Play Mode, select a saved Sound and press **Run burst**. The test makes 10–2,000 requests in a temporary muted pool using your desktop profile. It reports accepted, stolen, dropped, throttled and invalid requests. Elapsed time measures the request loop only. Try a short effect with a cooldown, then compare the results with the cooldown removed. The test leaves active game voices and history alone.
 
 ## Settings and optional features
 

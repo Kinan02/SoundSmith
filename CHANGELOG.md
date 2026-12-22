@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 · Unity toolbar, sound design and diagnostics
+
+### Unity toolbar and Quick Panel
+
+- Add a themed SoundSmith button beside Play, a configurable shine and a direct right-click shortcut to Studio.
+- Preview recent Sounds in Edit Mode and inspect pool usage and dropped requests in Play Mode.
+- Drop MP3 and WAV recordings from the Project window or desktop to create Sound assets. Existing clips are reused and external files are copied with unique names.
+- Add personal toolbar preferences. The new code lives in the Editor assembly.
+
+### Sound design and diagnostics
+
+- Add opt-in pitch movement, three paths, live preview and seeded network timing.
+- Add weighted takes, repeat avoidance, RMS balancing, five-play auditions and five built-in tone presets.
+- Render layers and custom loop regions as single-voice WAVs. Add editable fade curves.
+- Add editor playback history, performance hints, isolated stress testing and library diagnostics.
+- Preserve the original pitch and loop behavior for existing assets.
+
 ## 0.2.0 · SoundSmith
 
 - Breaking upgrade from Kinan AudioKit. Follow [Migration](Documentation~/Migration.md) for the new package, namespace, types and settings location.

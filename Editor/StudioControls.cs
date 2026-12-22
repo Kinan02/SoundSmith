@@ -99,6 +99,8 @@ namespace Kinan.SoundSmith.Editor
         float position,marker,hover=-1;
         readonly Label stamp;
         internal static string Time(float t)=>$"{(int)t/60:00}:{(int)t%60:00}.{(int)(t*10)%10}";
+        float regionIn,regionOut;
+        internal void Region(float a,float b) { regionIn=a; regionOut=b; MarkDirtyRepaint(); }
         internal void Move(float seconds,float start)
         {
             position=Mathf.Clamp(seconds,0,length);
@@ -174,6 +176,11 @@ namespace Kinan.SoundSmith.Editor
             {
                 p.lineWidth=width; p.strokeColor=c; p.BeginPath();
                 p.MoveTo(new Vector2(x,0));p.LineTo(new Vector2(x,h*2));p.Stroke();
+            }
+            if(regionOut>regionIn)
+            {
+                Line(w*regionIn/length,Dial.Mint,2);
+                Line(w*regionOut/length,Dial.Mint,2);
             }
             if(marker>0) Line(w*marker/length,Dial.Mint,3);
             Line(Math.Max(1,play),accent,2);

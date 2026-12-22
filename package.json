@@ -1,8 +1,8 @@
 {
   "name": "com.kinanalesh.soundsmith",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "SoundSmith",
-  "description": "Sound design, live preview, pooled playback and performance monitoring for Unity games.",
+  "description": "Preview and shape sounds from the Unity toolbar, play them through a bounded voice pool, and diagnose playback issues in the editor.",
   "unity": "6000.3",
   "author": {
     "name": "Kinan Alesh"

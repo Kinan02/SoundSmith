@@ -14,18 +14,41 @@ namespace Kinan.SoundSmith
         [Range(0.1f,3)] public float pitch = 1;
         [Range(-1,1)] public float pan;
         [Range(0,1)] public float volumeVariation, pitchVariation, panVariation;
+        /// <summary>Move the pitch while a voice plays. When off, pitch and pitchVariation retain their original meaning.</summary>
+        public bool pitchMovement;
+        public PitchPath pitchPath=PitchPath.BackAndForth;
+        [Range(.1f,3)] public float pitchFrom=.8f, pitchTo=1.2f;
+        [Min(.05f)] public float secondsPerMove=1;
+        public bool avoidRepeats;
+        [Tooltip("Relative weights. Missing weights default to 1. Zero excludes that clip.")]
+        public float[] weights=Array.Empty<float>();
         public bool loop;
+        [Tooltip("Set In and Out in Studio, then save there to render the selected loop range.")]
+        public bool loopRegion;
+        [Min(0)] public float loopStart, loopEnd;
+        [Tooltip("Use Studio to preview and save the rendered layer mix.")]
+        public SoundLayer[] layers=Array.Empty<SoundLayer>();
+        [HideInInspector] public AudioClip[] prepared=Array.Empty<AudioClip>();
+        [HideInInspector] public string preparationVersion;
+        [HideInInspector] public float[] trim=Array.Empty<float>();
+        internal bool Region => loop && loopRegion;
+        internal bool NeedsMix => Region || layers is {Length:>0};
+        internal float Trim(int i) => trim!=null && i<trim.Length ? Mathf.Clamp01(trim[i]) : 1;
+        internal float Weight(int i) => weights!=null && i<weights.Length ? Mathf.Max(0,weights[i]) : 1;
         /// <summary>Source seconds skipped on the first pass. Subsequent loops play the full clip.</summary>
         [Min(0)] public float startSeconds;
         internal double StartOffset(double length, double elapsed, float speed)
         {
+            float start=Region ? (startSeconds>=loopStart && startSeconds<loopEnd ? startSeconds-loopStart : 0) : startSeconds;
             if(!double.IsFinite(length) || length<=0 || !float.IsFinite(startSeconds) ||
-                startSeconds<0 || startSeconds>=length) return -1;
-            double offset=startSeconds+Math.Max(0,elapsed)*speed;
+                start<0 || start>=length) return -1;
+            double offset=start+Math.Max(0,elapsed)*speed;
             if(offset<length) return offset;
             return loop ? offset%length : -1;
         }
-        [Min(0)] public float fadeIn;
+        [Min(0)] public float fadeIn, fadeOut;
+        public AnimationCurve fadeInCurve=AnimationCurve.Linear(0,0,1,1);
+        public AnimationCurve fadeOutCurve=AnimationCurve.Linear(0,1,1,0);
         [Range(0,256)] public int priority = 128;
         [Range(1,64)] public int maxInstances = 8;
         [Min(0)] public float cooldown;
@@ -44,6 +67,8 @@ namespace Kinan.SoundSmith
         {
             if (processing == Processing.Baked && baked != null && index < baked.Length && baked[index])
                 return baked[index];
+            if(NeedsMix)
+                return prepared!=null && index<prepared.Length ? prepared[index] : null;
             return clips[index];
         }
     }

@@ -114,6 +114,91 @@ namespace Kinan.SoundSmith.Tests
             }
             finally { Object.Destroy(catalog); }
         }
+        [TestCase(PitchPath.OneWay)]
+        [TestCase(PitchPath.BackAndForth)]
+        [TestCase(PitchPath.RandomGlide)]
+        public void LateSeekIntegratesBoundedPitch(PitchPath path)
+        {
+            sound.pitchMovement=true; sound.pitchFrom=1.5f; sound.pitchTo=.5f;
+            sound.pitchPath=path; sound.secondsPerMove=.125f;
+            var motion=new PitchMotion(sound,15);
+            var same=new PitchMotion(sound,15);
+            double distance=0;
+            for(int i=0;i<65000;i++)
+            {
+                float v=motion.At((i+.5)*.001);
+                if(i%1000==0) Assert.AreEqual(same.At((i+.5)*.001),v);
+                distance+=v*.001;
+            }
+            Assert.AreEqual(distance,motion.Travel(65),.001);
+            Assert.AreEqual(1.5f,motion.At(0));
+            if(path!=PitchPath.RandomGlide) Assert.AreEqual(.5f,motion.At(.125));
+            if(path==PitchPath.OneWay) Assert.AreEqual(.5f,motion.At(.25));
+            if(path==PitchPath.BackAndForth) Assert.AreEqual(1.5f,motion.At(.25));
+        }
+        [UnityTest] public IEnumerator PitchMovesPausesAndAllowsHandleOverride()
+        {
+            sound.pitchMovement=true; sound.pitchPath=PitchPath.OneWay;
+            sound.pitchFrom=.5f; sound.pitchTo=1.5f; sound.secondsPerMove=.35f;
+            sound.loop=true;
+            var handle=Audio.Play(sound);
+            var source=System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None),s=>s.clip==clip);
+            Assert.AreEqual(.5f,source.pitch,.01f);
+            yield return new WaitForSecondsRealtime(.12f);
+            Assert.Greater(source.pitch,.55f);
+            handle.Pause(); float held=source.pitch;
+            yield return new WaitForSecondsRealtime(.18f);
+            Assert.AreEqual(held,source.pitch,.001);
+            handle.Pause(false);
+            yield return new WaitForSecondsRealtime(.45f);
+            Assert.AreEqual(1.5f,source.pitch,.001);
+            handle.SetPitch(.7f); yield return null;
+            Assert.AreEqual(.7f,source.pitch,.001);
+            Assert.AreEqual(1,Audio.Active); Assert.Zero(Audio.LiveEffects);
+        }
+        [Test] public void RepeatGuardSurvivesStoppedVoiceAndRespectsWeights()
+        {
+            var second=AudioClip.Create("take",16000,1,16000,false);
+            try
+            {
+                sound.clips=new[]{clip,second};
+                sound.avoidRepeats=true;
+                AudioClip previous=null;
+                for(int i=0;i<6;i++)
+                {
+                    var handle=Audio.Play(sound);
+                    var voice=System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None),s=>s.clip==clip || s.clip==second);
+                    Assert.AreNotSame(previous,voice.clip);
+                    previous=voice.clip;
+                    handle.Stop();
+                }
+            }
+            finally { Object.Destroy(second); }
+        }
+#if UNITY_EDITOR
+        [Test] public void StressBurstLeavesTheGamePoolAndLogUntouched()
+        {
+            var handle=Audio.Play(sound);
+            int revision=PlaybackLog.Revision;
+            var type=System.Type.GetType("Kinan.SoundSmith.Editor.SoundSmithStudio, Kinan.SoundSmith.Editor",true);
+            var method=type.GetMethod("Burst",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+            var report=(string)method.Invoke(null,new object[]{sound,cfg,500});
+            StringAssert.Contains("500 requests",report);
+            Assert.AreEqual(1,Audio.Active);
+            Assert.IsTrue(handle.IsValid);
+            Assert.AreEqual(revision,PlaybackLog.Revision);
+        }
+
+        [Test] public void LogIsBoundedAndRecordsRejectionReason()
+        {
+            PlaybackLog.Clear();
+            sound.cooldown=4; Audio.Play(sound);
+            Assert.AreEqual("Playing",PlaybackLog.Latest(0).result);
+            for(int i=0;i<140;i++) Audio.Play(sound);
+            Assert.AreEqual(128,PlaybackLog.Count);
+            Assert.AreEqual("Cooldown",PlaybackLog.Latest(0).result);
+        }
+#endif
         [Test] public void WarmingAndPlaybackBenchmark()
         {
             for(int i=0;i<100;i++) Audio.Play(sound).Stop();

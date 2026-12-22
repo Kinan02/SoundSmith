@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using static Kinan.SoundSmith.SoundDesign;
 
 namespace Kinan.SoundSmith
 {
@@ -16,9 +17,16 @@ namespace Kinan.SoundSmith
             internal ulong ticket;
             internal double start, pausedAt, tailEnd;
             internal bool follows, paused, stopping, live, tail;
-            internal float gain, variance, envelope, from, duration, elapsed;
+            internal float gain, variance, envelope, from, duration, elapsed, trim, pitchDelta, endGain;
+            internal double late;
+            internal uint motionSeed;
+            internal int variation;
+            internal PitchMotion motion;
         }
         struct Cooldown { public Sound sound; public double until; }
+        struct LastClip { internal Sound sound; internal AudioClip clip; }
+        LastClip[] history;
+        int nextHistory;
         Voice[] voices;
         AudioClip silence;
         Cooldown[] cooldowns;
@@ -45,6 +53,7 @@ namespace Kinan.SoundSmith
             voices=new Voice[budget.sources];
             if(budget.effects>0)
                 silence=AudioClip.Create("SoundSmith tail",2048,2,Math.Max(8000,AudioSettings.outputSampleRate),false);
+            history=new LastClip[Math.Max(128,voices.Length*4)];
             cooldowns=new Cooldown[Math.Max(128,voices.Length*4)];
             for(int i=0;i<voices.Length;i++)
             {
@@ -93,19 +102,29 @@ namespace Kinan.SoundSmith
             Active--;
         }
 
-        static uint Next(ref uint state)
+        // Calls are omitted entirely in players, including evaluation of their arguments.
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        void Trace(Sound sound,string result,int id=-1)
         {
-            state^=state<<13; state^=state>>17; state^=state<<5;
-            return state;
+#if UNITY_EDITOR
+            if(!isolated) PlaybackLog.Record(sound,result,id);
+#endif
         }
-        static float Range(ref uint seed,float amount) => ((Next(ref seed)>>8)*(2f/16777216)-1)*amount;
+#if UNITY_EDITOR
+        internal bool isolated;
+#endif
+        VoiceHandle Reject(Sound sound,string result)
+        {
+            Trace(sound,result);
+            return default;
+        }
 
         internal VoiceHandle Receive(SoundCatalog catalog,SoundEvent msg,double now)
         {
             if(recent==null || msg.eventId==0 || !double.IsFinite(now) || !double.IsFinite(msg.startTime)) return default;
-            for(int i=0;i<recent.Length;i++) if(recent[i]==msg.eventId) return default;
+            for(int i=0;i<recent.Length;i++) if(recent[i]==msg.eventId) return Reject(null,"Duplicate event");
             var sound=catalog.Find(msg.soundId);
-            if(!sound) return default;
+            if(!sound) return Reject(null,"Unknown sound ID");
             recent[nextEvent++ & 511]=msg.eventId;
             return Trigger(sound,msg.spatial,msg.position,delay:msg.startTime-now,seed:msg.seed==0?1:msg.seed,network:true);
         }
@@ -143,30 +162,40 @@ namespace Kinan.SoundSmith
         internal VoiceHandle Trigger(Sound sound,bool spatial=false,Vector3 position=default,
             Transform follow=null,bool music=false,float fade=0,double delay=0,uint seed=0,bool network=false)
         {
-            if(!sound || sound.clips==null || sound.clips.Length==0 || !double.IsFinite(delay)) return default;
+            if(!sound || sound.clips==null || sound.clips.Length==0 || !double.IsFinite(delay)) return Reject(sound,"Missing sound, clips or invalid delay");
             double now=AudioSettings.dspTime;
             if(spatial && sound.spatialBlend>0 && (!settings || settings.cullDistant) && Listener &&
                 (Listener.position-position).sqrMagnitude>sound.farDistance*sound.farDistance)
-            { Culled++; return default; }
+            { Culled++; return Reject(sound,"Too far"); }
             int count=0, cd=-1;
             for(int i=0;i<voices.Length;i++) if(voices[i].ticket!=0 && !voices[i].tail && voices[i].sound==sound) count++;
-            if(count>=sound.maxInstances && !music) { Throttled++; return default; }
+            if(count>=sound.maxInstances && !music) { Throttled++; return Reject(sound,"Instance limit"); }
             if(sound.cooldown>0)
             {
                 for(int i=0;i<cooldowns.Length;i++)
                 {
                     if(cooldowns[i].until<=now) { if(cd<0) cd=i; continue; }
-                    if(cooldowns[i].sound==sound) { Throttled++; return default; }
+                    if(cooldowns[i].sound==sound) { Throttled++; return Reject(sound,"Cooldown"); }
                 }
-                if(cd<0) { Throttled++; return default; }
+                if(cd<0) { Throttled++; return Reject(sound,"Cooldown table full"); }
             }
             if(seed==0) seed=Next(ref random);
-            int index=(int)(Next(ref seed)%(uint)sound.clips.Length);
+            // Network events must agree regardless of local rejection or arrival order.
+            int last=-1;
+            if(sound.avoidRepeats && !network)
+                for(int i=0;i<history.Length;i++)
+                    if(history[i].sound==sound) { last=i; break; }
+            int index=SoundDesign.Pick(sound,Next(ref seed),last<0?null:history[last].clip);
+            if(index<0) return Reject(sound,"No playable variation");
             var clip=sound.Clip(index);
-            if(!clip || clip.loadState==AudioDataLoadState.Failed || clip.length<=0) return default;
-            float pitch=Mathf.Clamp(sound.pitch+Range(ref seed,sound.pitchVariation),.1f,3);
-            double offset=sound.StartOffset(clip.length,network ? -delay : 0,pitch);
-            if(offset<0) return default;
+            if(!clip || clip.loadState==AudioDataLoadState.Failed || clip.length<=0)
+                return Reject(sound,sound.NeedsMix?"Missing mix. Save in Studio":"Clip unavailable");
+            float pitchDelta=Range(ref seed,sound.pitchVariation);
+            uint motionSeed=seed;
+            var motion=new PitchMotion(sound,motionSeed,pitchDelta);
+            double late=network ? Math.Max(0,-delay) : 0;
+            double offset=sound.StartOffset(clip.length,motion.Travel(late),1);
+            if(offset<0) return Reject(sound,"Start past end");
             var bus=music ? AudioBus.Music : sound.bus;
             bool live=sound.processing==Processing.Live;
             bool fallback=live && (!settings || settings.dryFallback);
@@ -176,9 +205,20 @@ namespace Kinan.SoundSmith
                 id=Pick(bus,sound.priority,false,music);
                 live=id>=0 && voices[id].fx;
             }
-            if(id<0) { Dropped++; return default; }
+            if(id<0)
+            {
+                Dropped++;
+                Trace(sound,live?"Live FX unavailable":Active<Budget.sources?"Reserved for UI or music":
+                    settings && !settings.steal?"Pool full • stealing off":"Pool full • priority protected");
+                return default;
+            }
+            if(sound.avoidRepeats && !network)
+            {
+                if(last<0) last=(int)((uint)nextHistory++%(uint)history.Length);
+                history[last]=new LastClip { sound=sound,clip=sound.clips[index] };
+            }
             var v=voices[id];
-            if(v.ticket!=0) { Release(id); Stolen++; }
+            if(v.ticket!=0) { Trace(v.sound,"Stolen by incoming priority",id); Release(id); Stolen++; }
             if(music)
                 for(int i=0;i<voices.Length;i++)
                     if(voices[i].ticket!=0 && voices[i].bus==AudioBus.Music) Fade(i,fade);
@@ -189,12 +229,13 @@ namespace Kinan.SoundSmith
             v.duration=music ? fade : sound.fadeIn;
             v.elapsed=0; v.from=v.envelope=v.duration>0 ? 0 : 1;
             v.variance=Range(ref seed,sound.volumeVariation);
-            v.gain=1;
+            v.motion=motion; v.motionSeed=motionSeed; v.pitchDelta=pitchDelta; v.late=late;
+            v.variation=index; v.trim=sound.Trim(index); v.gain=v.endGain=1;
             v.start=now+Math.Max(0,delay);
             var s=v.source;
             s.clip=clip; s.loop=sound.loop;
             s.outputAudioMixerGroup=settings ? settings.Route(bus) : null;
-            s.pitch=pitch; s.panStereo=Mathf.Clamp(sound.pan+Range(ref seed,sound.panVariation),-1,1);
+            s.pitch=motion.At(late); s.panStereo=Mathf.Clamp(sound.pan+Range(ref seed,sound.panVariation),-1,1);
             s.priority=sound.priority;
             s.transform.position=position; s.spatialBlend=spatial ? sound.spatialBlend : 0;
             s.minDistance=Mathf.Max(.01f,sound.nearDistance); s.maxDistance=Mathf.Max(s.minDistance,sound.farDistance);
@@ -204,16 +245,22 @@ namespace Kinan.SoundSmith
             s.timeSamples=Math.Min(clip.samples-1,(int)(offset*clip.frequency));
             if(delay>0) s.PlayScheduled(v.start); else s.Play();
             Active++; Peak=Math.Max(Peak,Active);
+            Trace(sound, sound.processing==Processing.Live && !live ? "Playing dry • FX full" :
+                delay>0 ? "Scheduled" : "Playing",id);
             return new VoiceHandle(this,id,v.ticket);
         }
 
         void Apply(Voice v,Sound draft=null)
         {
             float bus=v.bus==AudioBus.Master ? 1 : levels[(int)v.bus];
-            v.source.volume=Mathf.Clamp01((draft?draft:v.sound).volume+v.variance)*v.gain*v.envelope*levels[0]*bus;
+            v.source.volume=Mathf.Clamp01((draft?draft:v.sound).volume+v.variance)*v.trim*v.gain*v.envelope*v.endGain*levels[0]*bus;
         }
         internal void Gain(int id,float gain) { voices[id].gain=Mathf.Clamp01(gain); Apply(voices[id]); }
-        internal void Pitch(int id,float pitch) => voices[id].source.pitch=Mathf.Clamp(pitch,.1f,3);
+        internal void Pitch(int id,float pitch)
+        {
+            voices[id].motion=default;
+            voices[id].source.pitch=Mathf.Clamp(pitch,.1f,3);
+        }
         internal float Volume(AudioBus bus) => levels[(int)bus];
         internal void Volume(AudioBus bus,float level)
         {
@@ -241,7 +288,13 @@ namespace Kinan.SoundSmith
             {
                 if(v.sound!=sound || v.ticket==0) continue;
                 if(!v.tail) v.source.loop=draft.loop;
-                v.source.pitch=draft.pitch; v.source.panStereo=draft.pan;
+                uint rng=v.motionSeed;
+                v.pitchDelta=((rng>>8)*(2f/16777216)-1)*draft.pitchVariation;
+                v.variance=Range(ref rng,draft.volumeVariation);
+                v.trim=draft.Trim(v.variation);
+                v.motion=new PitchMotion(draft,v.motionSeed,v.pitchDelta);
+                v.source.pitch=v.motion.At(Math.Max(0,(v.paused?v.pausedAt:AudioSettings.dspTime)-v.start)+v.late);
+                v.source.panStereo=Mathf.Clamp(draft.pan+Range(ref rng,draft.panVariation),-1,1);
                 if(v.live) v.fx.Publish(draft.tone,false);
                 Apply(v,draft);
             }
@@ -267,9 +320,17 @@ namespace Kinan.SoundSmith
                     v.tail=true; v.tailEnd=now+v.sound.tone.decay+v.sound.tone.preDelay*.001+.15;
                     v.source.clip=silence; v.source.loop=true; v.source.pitch=1; v.source.Play();
                 }
+                if(!v.tail && v.motion.Moving) v.source.pitch=v.motion.At(now-v.start+v.late);
+                if(!v.tail && !v.source.loop && v.sound.fadeOut>0)
+                {
+                    float remaining=v.source.clip.length-(float)v.source.timeSamples/v.source.clip.frequency;
+                    v.endGain=SoundDesign.Fade(v.sound.fadeOutCurve,1-remaining/v.sound.fadeOut,true);
+                    Apply(v);
+                }
                 if(v.duration<=0) continue;
                 v.elapsed+=Time.unscaledDeltaTime;
-                v.envelope=Mathf.Lerp(v.from,v.stopping ? 0 : 1,v.elapsed/v.duration);
+                v.envelope=v.stopping ? v.from*SoundDesign.Fade(v.sound.fadeOutCurve,v.elapsed/v.duration,true)
+                    : SoundDesign.Fade(v.sound.fadeInCurve,v.elapsed/v.duration,false);
                 if(v.elapsed>=v.duration)
                 {
                     if(v.stopping) { Release(i); continue; }

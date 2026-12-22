@@ -103,6 +103,8 @@ namespace Kinan.SoundSmith.Editor
             var meter=Box(card,"bars");
             var detail=Text(card,"");
             var hint=Text(card,"");
+            Btn(card,"Open diagnostics",()=>Go("Diagnostics"),"Scan the library or run a stress test.");
+            InspectorPanel();
             var names=Text(Card(page,"Active sounds"),"");
             page.schedule.Execute(()=>{
                 if(!Audio.Initialized) {stats.text="Enter Play Mode and play a sound to begin."; detail.text=hint.text=names.text=""; meter.Clear();return;}
@@ -110,7 +112,11 @@ namespace Kinan.SoundSmith.Editor
                 stats.text=$"{Audio.Active} / {b.sources} active       {Audio.LiveEffects} / {b.effects} live FX       Peak {Audio.Peak}";
                 meter.Clear(); Meter(meter,b.sources,Audio.Active);
                 detail.text=$"Stolen {Audio.Stolen}     Dropped {Audio.Dropped}     Culled {Audio.Culled}     Throttled {Audio.Throttled}";
-                hint.text=Audio.Dropped>0?"Review priorities, cooldowns and available voices.":Audio.Peak<b.sources/3?"If peak stays low during heavy gameplay, try a smaller profile.":"Within the configured budget.";
+                hint.text=Audio.Dropped>0?"Requests were dropped. Check reservations, available FX and priorities.":
+                    Audio.Stolen>0?"Voices were stolen. Protect important sounds with lower priority numbers.":
+                    Audio.Throttled>0?"Check cooldowns and instance limits before increasing capacity.":
+                    Audio.LiveEffects>0 && Audio.LiveEffects==b.effects?"All live FX slots are busy. Bake frequently used effects.":
+                    Audio.Peak<b.sources/3?"If peak stays low during heavy gameplay, try a smaller profile.":"Within the configured budget.";
                 var text=new System.Text.StringBuilder();
                 for(int i=0;i<b.sources;i++) { var name=Audio.VoiceName(i); if(name!=null) text.AppendLine((i+1)+"     "+name); }
                 names.text=text.ToString();

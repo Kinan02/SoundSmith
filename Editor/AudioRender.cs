@@ -73,6 +73,7 @@ namespace Kinan.SoundSmith.Editor
         internal static string Stamp(Sound cue)
         {
             var b=new StringBuilder(JsonUtility.ToJson(cue.tone)).Append(cue.loop);
+            if(cue.NeedsMix) b.Append(PreparedAudio.Stamp(cue));
             foreach(var c in cue.clips)
             {
                 if(!c) return "";
@@ -80,6 +81,21 @@ namespace Kinan.SoundSmith.Editor
                 b.Append(AssetDatabase.AssetPathToGUID(path)).Append(AssetDatabase.GetAssetDependencyHash(path));
             }
             return Hash128.Compute(b.ToString()).ToString();
+        }
+
+        internal static AudioClip ImportWav(string path,float[] wave,int channels,int rate)
+        {
+            File.WriteAllBytes(path,Wav(wave,channels,rate));
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            var importer=(AudioImporter)AssetImporter.GetAtPath(path);
+            var sample=importer.defaultSampleSettings;
+            sample.compressionFormat=AudioCompressionFormat.PCM;
+            sample.loadType=AudioClipLoadType.DecompressOnLoad;
+            importer.defaultSampleSettings=sample;
+            importer.SaveAndReimport();
+            var result=AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+            if(!result) throw new InvalidOperationException("Unity could not import "+path);
+            return result;
         }
 
         internal static void Bake(Sound cue)
@@ -96,17 +112,9 @@ namespace Kinan.SoundSmith.Editor
             {
                 var clip=cue.clips[i];
                 var path=AssetDatabase.GenerateUniqueAssetPath($"{root}/{id}-{i}.wav");
-                var wave=Render(clip,cue.tone,cue.loop);
-                File.WriteAllBytes(path,Wav(wave,clip.channels,clip.frequency));
-                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
-                var importer=(AudioImporter)AssetImporter.GetAtPath(path);
-                var sample=importer.defaultSampleSettings;
-                sample.compressionFormat=AudioCompressionFormat.PCM;
-                sample.loadType=AudioClipLoadType.DecompressOnLoad;
-                importer.defaultSampleSettings=sample;
-                importer.SaveAndReimport();
-                results[i]=AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-                if(!results[i]) throw new InvalidOperationException("Unity could not import "+path);
+                var samples=PreparedAudio.Mix(cue,i,out int channels);
+                var wave=Process(samples,clip.frequency,channels,cue.tone,cue.loop);
+                results[i]=ImportWav(path,wave,channels,clip.frequency);
             }
             Undo.RecordObject(cue,"Bake Audio");
             cue.baked=results; cue.bakeVersion=Stamp(cue); cue.processing=Processing.Baked;
@@ -119,7 +127,7 @@ namespace Kinan.SoundSmith.Editor
     {
         static readonly Type Util=typeof(EditorWindow).Assembly.GetType("UnityEditor.AudioUtil");
         static MethodInfo Method(string name) => Util?.GetMethod(name,BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic);
-        static PreviewSource DecodeImport(AudioClip source,string path)
+        internal static PreviewSource DecodeImport(AudioClip source,string path)
         {
             if(!(AssetImporter.GetAtPath(path) is AudioImporter))
                 throw new InvalidOperationException("This clip has no imported audio file. Select an audio asset from the Project window.");
@@ -169,7 +177,8 @@ namespace Kinan.SoundSmith.Editor
         }
 
         static PreviewSource cache;
-        static AudioClip cachedClip,temporary;
+        static AudioClip cachedClip,temporary,mix;
+        static float origin;
         static Hash128 stamp;
         static PreviewStream stream;
         static readonly Func<bool> IsPlaying=Method("IsPreviewClipPlaying")?.CreateDelegate(typeof(Func<bool>)) as Func<bool>;
@@ -206,6 +215,8 @@ namespace Kinan.SoundSmith.Editor
         {
             if(Playing) Method("StopAllPreviewClips")?.Invoke(null,null);
             stream=null;
+            if(mix) UnityEngine.Object.DestroyImmediate(mix);
+            mix=null;
             if(temporary) UnityEngine.Object.DestroyImmediate(temporary);
             temporary=null;
         }
@@ -220,7 +231,7 @@ namespace Kinan.SoundSmith.Editor
             Fill();
             float t=(float)(played%block)/block;
             int i=(int)(played/block%Slots);
-            Position=stream.Advance(positions[i],rates[i]*block*t);
+            Position=origin+stream.Advance(positions[i],rates[i]*block*t);
         }
         static void Fill()
         {
@@ -229,8 +240,8 @@ namespace Kinan.SoundSmith.Editor
                 stream.Prefetch();
                 int slot=(int)(written/block%Slots);
                 positions[slot]=stream.Position;
-                rates[slot]=stream.Step;
                 stream.Read(buffer);
+                rates[slot]=stream.Step;
                 if(!temporary.SetData(buffer,(int)(written%temporary.samples)))
                     throw new IOException("Unable to update the preview buffer.");
                 written+=block;
@@ -238,21 +249,37 @@ namespace Kinan.SoundSmith.Editor
             }
         }
         internal static void Configure(Sound sound,bool original) => stream?.Configure(sound,original);
-        internal static void Play(Sound sound,bool original,int index,float seconds)
+        internal static void Play(Sound sound,bool original,int index,float seconds,uint seed=1,bool single=false)
         {
             Stop();
             var clip=sound.clips[index];
-            if(!original && sound.processing==Processing.Baked && sound.baked!=null &&
-                index<sound.baked.Length && sound.baked[index]) clip=sound.baked[index];
-            var source=Source(clip);
             var play=Method("PlayPreviewClip") ?? throw new NotSupportedException("Editor audio preview unavailable.");
-            stream=new PreviewStream(source,sound,original,seconds);
             try
             {
+                origin=!original && sound.Region ? sound.loopStart : 0;
+                if(!original && sound.Region && (seconds<origin || seconds>=sound.loopEnd)) seconds=origin;
+                PreviewSource source;
+                if(!original && sound.processing==Processing.Baked && sound.baked!=null &&
+                    index<sound.baked.Length && sound.baked[index]) source=Source(sound.baked[index]);
+                else if(!original && sound.NeedsMix)
+                {
+                    if(sound.preparationVersion==PreparedAudio.Stamp(sound) && index<sound.prepared.Length && sound.prepared[index])
+                        source=Source(sound.prepared[index]);
+                    else
+                    {
+                        var data=PreparedAudio.Mix(sound,index,out int channels);
+                        mix=AudioClip.Create("SoundSmith draft",data.Length/channels,channels,clip.frequency,false);
+                        mix.hideFlags=HideFlags.HideAndDontSave;
+                        mix.SetData(data,0);
+                        source=new PreviewSource(mix,false);
+                    }
+                }
+                else source=Source(clip);
+                stream=new PreviewStream(source,sound,original,seconds-origin,index,seed,single);
                 if(Clock==null) throw new NotSupportedException("Editor preview clock unavailable.");
                 block=Math.Max(128,source.rate/50);
                 buffer=new float[block*2];
-                Position=stream.Position;
+                Position=origin+stream.Position;
                 written=played=last=0;
                 finish=long.MaxValue;
                 temporary=AudioClip.Create("SoundSmith monitor",block*Slots,2,source.rate,false);
@@ -321,7 +348,9 @@ namespace Kinan.SoundSmith.Editor
         {
             internal bool loop,live;
             internal Tone tone;
-            internal float gain,pitch,pan,fade;
+            internal float gain,pan,fade,fadeOut;
+            internal AnimationCurve attack,release;
+            internal PitchMotion motion;
         }
         sealed class Page
         {
@@ -332,21 +361,25 @@ namespace Kinan.SoundSmith.Editor
         readonly PreviewSource source;
         readonly ToneProcessor fx;
 
+        bool bypass;
         Settings pending;
         Settings current;
         double cursor,elapsed,tail;
         float position;
         internal bool finished;
         internal float Position => position;
-        internal float Step => pending.pitch/source.rate;
+        internal float Step { get; private set; }
+        readonly int index;
+        readonly uint seed;
+        readonly bool single;
         internal float Advance(float seconds,float delta)
         {
             float end=(float)source.frames/source.rate;
             return pending.loop?(seconds+delta)%end:Math.Min(end,seconds+delta);
         }
-        internal PreviewStream(PreviewSource input,Sound sound,bool original,float start)
+        internal PreviewStream(PreviewSource input,Sound sound,bool original,float start,int index=0,uint seed=1,bool single=false)
         {
-            source=input;
+            source=input; this.index=index; this.seed=seed; this.single=single;
             cursor=Math.Clamp((double)start*input.rate,0,input.frames-1);
             position=(float)(cursor/input.rate);
             fx=new ToneProcessor(input.rate);
@@ -356,9 +389,17 @@ namespace Kinan.SoundSmith.Editor
         }
         internal void Configure(Sound sound,bool original)
         {
-            pending=new Settings{loop=sound.loop,live=!original && sound.processing==Processing.Live,
-                tone=sound.tone, gain=original?1:sound.volume, pan=original?0:sound.pan,
-                pitch=original?1:Math.Clamp(sound.pitch,.1f,3),fade=original?0:sound.fadeIn};
+            uint rng=seed;
+            float offset=SoundDesign.Range(ref rng,sound.pitchVariation);
+            var motion=new PitchMotion(sound,rng,offset);
+            float gain=Mathf.Clamp01(sound.volume+SoundDesign.Range(ref rng,sound.volumeVariation));
+            float pan=Mathf.Clamp(sound.pan+SoundDesign.Range(ref rng,sound.panVariation),-1,1);
+            pending=new Settings{loop=sound.loop && !single,live=!original && sound.processing==Processing.Live,
+                tone=sound.tone,gain=original?1:gain*sound.Trim(index),pan=original?0:pan,
+                motion=motion,fade=original?0:sound.fadeIn,fadeOut=original || sound.loop?0:sound.fadeOut,
+                attack=sound.fadeInCurve,release=sound.fadeOutCurve};
+            bypass=original;
+            Step=(original?1:motion.At(elapsed))/source.rate;
         }
         internal void Prefetch()
         {
@@ -390,7 +431,10 @@ namespace Kinan.SoundSmith.Editor
                 if(n>2){l/=(n+1)/2;r/=n/2;}
                 return true;
             }
-            l=r=0; return false;
+            var page=pages[index%pages.Length];
+            source.Read(page.data,index*source.block);
+            page.index=index;
+            return Frame(frame,out l,out r);
         }
         // Render into a reusable interleaved stereo block.
         internal void Read(float[] data)
@@ -403,7 +447,7 @@ namespace Kinan.SoundSmith.Editor
             }
             Array.Clear(data,0,data.Length);
             if(finished) return;
-            double begin=elapsed;
+            double begin=elapsed, traveled=0;
             for(int k=0;k<data.Length;k+=2)
             {
                 if(cursor>=source.frames)
@@ -420,15 +464,23 @@ namespace Kinan.SoundSmith.Editor
                 if(!Frame(i,out float l,out float r) || !Frame(j,out float l2,out float r2)) break;
                 float t=(float)(cursor-i);
                 data[k]=l+(l2-l)*t; data[k+1]=r+(r2-r)*t;
-                cursor+=s.pitch;
+                if(s.fadeOut>0 && !s.loop)
+                {
+                    float endGain=SoundDesign.Fade(s.release,1-(float)((source.frames-cursor)/source.rate)/s.fadeOut,true);
+                    data[k]*=endGain; data[k+1]*=endGain;
+                }
+                float speed=bypass ? 1 : s.motion.At(elapsed);
+                cursor+=speed;
+                traveled+=speed;
                 elapsed+=1d/source.rate;
             }
-            position=(float)(Math.Min(cursor,source.frames)/source.rate);
+            Step=data.Length==0?0:(float)(traveled*2/data.Length/source.rate);
+            position=(float)((s.loop?cursor%source.frames:Math.Min(cursor,source.frames))/source.rate);
             if(s.live) fx.Process(data,2);
             float left=Math.Min(1,1-s.pan),right=Math.Min(1,1+s.pan);
             for(int k=0;k<data.Length;k+=2)
             {
-                float v=s.gain*(s.fade>0?(float)Math.Min(1,(begin+k*.5/source.rate)/s.fade):1);
+                float v=s.gain*(s.fade>0?SoundDesign.Fade(s.attack,(float)((begin+k*.5/source.rate)/s.fade),false):1);
                 data[k]*=v*left; data[k+1]*=v*right;
             }
         }

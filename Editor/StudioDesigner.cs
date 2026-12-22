@@ -17,15 +17,24 @@ namespace Kinan.SoundSmith.Editor
         void NewSound(AudioClip clip)
         {
             if(!ResolveChanges()) return;
+            var sound=CreateSoundAsset(clip);
+            EditorGUIUtility.PingObject(sound);
+            SelectSound(sound);
+        }
+        internal static Sound CreateSoundAsset(AudioClip clip)
+        {
             const string root="Assets/SoundSmith/Sounds";
-            Directory.CreateDirectory(root);
-            AssetDatabase.Refresh();
+            if(!AssetDatabase.IsValidFolder(root))
+            {
+                Directory.CreateDirectory(root);
+                AssetDatabase.Refresh();
+            }
             string path=AssetDatabase.GenerateUniqueAssetPath(root+"/"+(clip?clip.name:"New Sound")+".asset");
             var sound=CreateInstance<Sound>();
             if(clip) sound.clips=new[]{clip};
             AssetDatabase.CreateAsset(sound,path);
-            EditorGUIUtility.PingObject(sound);
-            SelectSound(sound);
+            if(!AssetDatabase.Contains(sound)) throw new IOException("Could not save Sound at "+path);
+            return sound;
         }
         // A sound is a standalone .asset. Never trash an imported source or a subasset's container.
         internal static bool TrashSound(Sound sound,Func<string,bool> confirm,Action beforeTrash)
@@ -59,6 +68,7 @@ namespace Kinan.SoundSmith.Editor
         }
         void Stop()
         {
+            remaining=0;
             playing=false;
             Audition.Stop();
             playhead=cue?cue.startSeconds:0;
@@ -66,6 +76,7 @@ namespace Kinan.SoundSmith.Editor
         }
         void PreviewSide(bool source)
         {
+            remaining=0;
             original=source;
             page.Q<Button>("preview-original")?.EnableInClassList("primary",source);
             page.Q<Button>("preview-edited")?.EnableInClassList("primary",!source);
@@ -76,7 +87,8 @@ namespace Kinan.SoundSmith.Editor
             playing=false;
             Audition.Stop();
             if(!Clip) throw new InvalidOperationException("Add a source clip first.");
-            Audition.Play(cue,original,variation,playhead);
+            if(remaining==0) SoundDesign.Next(ref previewSeed);
+            Audition.Play(cue,original,variation,playhead,previewSeed,remaining>0);
             playing=true;
             RefreshTransport();
             Notice(original?"Original recording":"Edited preview  /  "+cue.processing);
@@ -88,7 +100,12 @@ namespace Kinan.SoundSmith.Editor
             {
                 Audition.Pump();
                 playhead=Audition.Position;
-                if(Audition.Finished || !Audition.Playing) { Stop(); return; }
+                if(Audition.Finished || !Audition.Playing)
+                {
+                    if(remaining>1 && Audition.Finished) { remaining--; NextTake(); }
+                    else Stop();
+                    return;
+                }
                 RefreshTransport();
             }
             catch(Exception e) { Stop(); Notice(e.Message); }
@@ -159,6 +176,8 @@ namespace Kinan.SoundSmith.Editor
             Btn(row,"A   Original",()=>PreviewSide(true),"Play the selected recording without edits.",original).name="preview-original";
             Btn(row,"B   Edited",()=>PreviewSide(false),"Play with the sound settings. Choose Live for EQ and reverb.",!original).name="preview-edited";
             Btn(row,"Stop",Stop,"Stop playback. Space replays the last side you chose.");
+            Btn(row,"Try 5 plays",()=>{ Stop(); remaining=5; NextTake(); },
+                "Hear five new variation and pitch rolls. Each clip plays once, even if Loop is on.");
             LoopControl(row,asset);
             Space(row); DeleteButton(row,asset);
             Transport(preview,asset,Clip,true);
@@ -172,33 +191,43 @@ namespace Kinan.SoundSmith.Editor
             for(int i=0;i<cue.clips.Length;i++)
             {
                 int k=i; var line=Row(src);
-                Asset(line,"Variation "+(i+1),cue.clips[i],clip=>Change(()=>cue.clips[k]=clip,true)).style.flexGrow=1;
-                Btn(line,"Remove",()=>Change(()=>{cue.clips=cue.clips.Where((_,j)=>j!=k).ToArray(); variation=0;},true));
+                Asset(line,"Variation "+(i+1),cue.clips[i],clip=>ChangeMix(()=>{cue.clips[k]=clip;cue.trim=Array.Empty<float>();})).style.flexGrow=1;
+                Btn(line,"Remove",()=>ChangeMix(()=>{
+                    cue.clips=cue.clips.Where((_,j)=>j!=k).ToArray();
+                    cue.weights=cue.weights.Where((_,j)=>j!=k).ToArray();
+                    cue.trim=Array.Empty<float>(); variation=0;
+                }));
+                if(cue.clips.Length>1) WeightControl(src,k);
             }
-            Asset<AudioClip>(src,"Add variation",null,c=>{if(c) Change(()=>cue.clips=cue.clips.Append(c).ToArray(),true);});
+            Asset<AudioClip>(src,"Add variation",null,c=>{if(c) ChangeMix(()=>{cue.clips=cue.clips.Append(c).ToArray();cue.trim=Array.Empty<float>();});});
+            VariationOptions(src);
             var play=Section("Playback","Drag vertically or type a value. Shift-drag for precision.");
             var knobs=Row(play);
             Knob(knobs,"Volume",cue.volume,0,1,.8f,v=>cue.volume=v,"Base loudness. Leave headroom for overlapping sounds.");
-            Knob(knobs,"Pitch",cue.pitch,.1f,3,1,v=>cue.pitch=v,"Playback speed. 2 raises pitch by one octave.");
+            if(!cue.pitchMovement) Knob(knobs,"Pitch",cue.pitch,.1f,3,1,v=>cue.pitch=v,"Playback speed. 2 raises pitch by one octave.");
+            PitchToggle(knobs);
             Knob(knobs,"Pan",cue.pan,-1,1,0,v=>cue.pan=v,"Stereo balance from left to right.");
             Knob(knobs,"Pitch ±",cue.pitchVariation,0,1,0,v=>cue.pitchVariation=v,"Random change per play. Try 0.06 for footsteps.");
+            if(cue.pitchMovement) PitchControls(play);
             if(Advanced)
             {
                 var more=Row(play);
                 Knob(more,"Volume ±",cue.volumeVariation,0,1,0,v=>cue.volumeVariation=v,"Random volume range per play.");
                 Knob(more,"Pan ±",cue.panVariation,0,1,0,v=>cue.panVariation=v,"Random stereo position per play.");
-                Knob(more,"Fade in (s)",cue.fadeIn,0,5,0,v=>cue.fadeIn=v,"Seconds to reach full volume.");
             }
             Choice(play,"Bus",cue.bus,e=>Change(()=>cue.bus=(AudioBus)e),"Mix this sound with other sounds of the same kind.");
 
+            EnvelopeAndLoop();
+            Layers();
             var fx=Section("Tone & room","Live uses an effect slot. Bake renders new WAVs. Dry skips processing.");
-            Choice(fx,"Processing",cue.processing,e=>Change(()=>cue.processing=(Processing)e,true),"Tone edits switch to Live. Bake again to freeze the result.").name="processing";
+            Choice(fx,"Processing",cue.processing,e=>{if((Processing)e==Processing.Baked && (cue.baked.Length==0 || cue.baked.Length!=cue.clips.Length || cue.baked.Any(c=>!c) || cue.bakeVersion!=AudioRender.Stamp(cue))) { RebuildInPlace(); Notice("Use Bake WAV first to render the current mix."); } else Change(()=>cue.processing=(Processing)e,true); },"Tone edits switch to Live. Bake again to freeze the result.").name="processing";
+            PresetBrowser(fx);
             var buttons=Row(fx);
             Btn(buttons,"Bake WAV",Bake,"Save pending changes before baking new WAVs. Sources are preserved.",true);
             Btn(buttons,"Save preset",SavePreset);
             Btn(buttons,"Reset tone",()=>Change(()=>{cue.tone=Tone.Default;cue.processing=Processing.Live;},true));
             Asset<TonePreset>(fx,"Load preset",null,p=>{if(p) Change(()=>{cue.tone=p.tone;cue.processing=Processing.Live;},true);});
-            if(cue.processing==Processing.Baked && (cue.baked.Length==0 || cue.bakeVersion!=AudioRender.Stamp(cue)))
+            if(cue.processing==Processing.Baked && (cue.baked.Length==0 || cue.baked.Length!=cue.clips.Length || cue.baked.Any(c=>!c) || cue.bakeVersion!=AudioRender.Stamp(cue)))
                 Text(fx,"Bake missing or outdated. Render again to include the latest edits.");
             Text(fx,"Editing tone or reverb activates Live. Bake again to update processed files.");
             var eq=Row(fx);

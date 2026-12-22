@@ -1,4 +1,4 @@
-# SoundSmith 0.2.0 · integration handoff
+# SoundSmith 0.3.0 · integration handoff
 
 For Unity 6000.3+, namespace and runtime assembly `Kinan.SoundSmith`. This is a standalone package. No networking, middleware, API credentials, review steps or custom scripting symbols are required to play sounds.
 
@@ -28,11 +28,26 @@ public sealed class ExampleSound : MonoBehaviour
 }
 ```
 
+## Unity toolbar in 0.3.0
+
+- Editor only. Click the SoundSmith dropdown next to Play, or right-click for Studio. Studio → Settings → Unity toolbar controls display, label, theme matching, shine, warnings and recent items. Designer drafts keep their existing save/discard/cancel behavior.
+- MP3 and WAV drops create one Sound per supported file in `Assets/SoundSmith/Sounds`. External files are copied into `Assets/SoundSmith/Imports`. Preserve these folders during upgrades. Existing project AudioClips are reused.
+- Edit Mode previews one take from the saved asset. Play Mode reads the existing pool counters without initializing a pool. The indicator tracks dropped requests. No gameplay API or player assembly changes.
+- Unity 6000.3 uses the `SoundSmith/Quick Panel` toolbar overlay. If a custom editor layout hides it, enable Show toolbar button in Studio. The Window menu and Project context menu remain available.
+
+## Sound design in 0.3.0
+
+- For a continuous sweep set `sound.pitchMovement = true`, `sound.pitchPath = PitchPath.BackAndForth`, `sound.pitchFrom = 0.8f`, `sound.pitchTo = 1.2f`, `sound.secondsPerMove = 1f`. Other paths are OneWay (hold at end) and RandomGlide (seeded segments, 256-move cycle). These are absolute playback rates. Pitch ± adds one offset per play. VoiceHandle.SetPitch disables movement for that voice. Runtime uses DSP elapsed time sampled each frame. Late network starts integrate the speed curve.
+- Sound.weights parallels clips. Missing weights default to 1, zero skips a clip. Sound.avoidRepeats uses a bounded local history. Network events ignore it for deterministic client selection. Match seeds, weights, recordings and pitch settings. Studio writes downward RMS gains to trim.
+- Sound.layers uses SoundLayer objects with clip, delay, pitch, volume and pan. Sound.loop && Sound.loopRegion selects [loopStart, loopEnd) in source seconds. Only the region plays. The first-pass start is relative to that range when inside it, otherwise playback starts at its left edge. Save these edits in Studio so it can generate the prepared WAVs. Do not construct unrendered layered or region Sounds at runtime. Include Assets/SoundSmith/Mixes and Baked with the project. Tone baking leaves pitch movement and variations dynamic.
+- Sound.fadeIn uses playback seconds. Sound.fadeOut uses remaining source seconds for non-looping clips. Set fadeInCurve and fadeOutCurve in normalized coordinates. Use descending values for fade out.
+- More → Monitor records 128 recent editor decisions. More → Diagnostics offers a manual asset audit and an isolated Play Mode burst. Never use these as device DSP or memory benchmarks. No runtime assembly dependency on Editor.
+
 ## SoundSmith 0.2 changes
 
 Use [the migration guide](Documentation~/Migration.md) when upgrading. AudioEmitter.sound and SoundCatalog.Entry.sound reference the Sound asset. Unity keeps old serialized field names during migration. Assign the actual asset to game components. Studio edits an isolated draft. Save the draft before building or testing game triggers.
 
-Sound.startSeconds is a nonnegative position in source seconds, default 0. Choose a value shorter than every variation. The first pass starts there, further loops repeat the whole audio file. Late events add elapsed time scaled by pitch. A late one-shot past the end is ignored. Both PlayMusic and Play honor the same Loop setting.
+Sound.startSeconds is a nonnegative position in source seconds, default 0. Choose a value shorter than every variation. The first pass starts there, further loops repeat the whole audio file unless a region is enabled. Late events add elapsed time scaled by pitch. A late one-shot past the end is ignored. Both PlayMusic and Play honor the same Loop setting.
 
 Sound Library and Sound Designer share a preview and private draft. A waveform click seeks temporarily. Set Start copies the preview time into the draft. Save commits, Discard resets, Undo restores. Edits to tone select Live. Save & Bake writes the sound before generating WAVs. The editor streams small blocks for preview and may decode a temporary source on disk. A/B locks the variation. Validate 3D, randomness and bus effects in the game.
 
@@ -43,7 +58,7 @@ Sound Library and Sound Designer share a preview and private draft. A waveform c
 - A rejected or expired VoiceHandle has IsValid false. Stop(), Pause(true/false), FadeOut(seconds), SetPitch(absolute) and SetVolume(multiplier) ignore stale handles. Do not serialize handles or send them over the network.
 - AudioBus values are Master, Gameplay, UI, Music and Ambience. Gains are 0–1. Save player preferences in the host game. Configure optional AudioMixerGroup outputs on SoundSmithSettings.
 - Audio.Initialize(settings, new VoiceBudget(24,2,2,4)) sets total, music reserve, UI reserve and live capacity. Live slots are inside total. Audio.Capacity reports the effective clamped pool. No expansion during play. Audio.StopAll preserves the pool. Audio.Shutdown retires it. No voices in UNITY_SERVER.
-- Processing.Dry is cheapest. Live uses filters with limited slots. Baked uses the corresponding processed clip, falling back to the original if missing. Bake every variant after editing tone/source/loop. A Original and B Edited are separate audition buttons. File-based streaming and compressed imports are temporarily decoded for Edited preview. Baking requires mono or stereo Decompress On Load. Delete Sound trashes only a standalone sound after confirmation. Runtime supports ordinary streaming for Dry music. No runtime editor dependency.
+- Processing.Dry is cheapest. Live uses filters with limited slots. Baked uses the corresponding processed clip, falling back to the original if missing. Bake every variant after editing tone/source/loop. A Original and B Edited are separate audition buttons. File-based streaming and compressed imports are temporarily decoded for Edited preview. Rendering requires mono or stereo. Streaming files are decoded temporarily. Delete Sound trashes only a standalone sound after confirmation. Runtime supports ordinary streaming for Dry music. No runtime editor dependency.
 - Voice priority 0 is most important. Check Audio.Active, Peak, Stolen, Dropped, Culled, Throttled and LiveEffects. Test realistic overlapping gameplay at the lowest supported quality. Avoid generating sounds in the playback hot path.
 - Project settings are shared. Cursor, tooltips, animation and Advanced are personal EditorPrefs. Avoid modifications to user preference stores in tests.
 

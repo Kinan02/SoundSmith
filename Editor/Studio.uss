@@ -132,3 +132,28 @@
 .kit .unity-enum-field__arrow, .kit .unity-toolbar-menu__arrow { -unity-background-image-tint-color: var(--ss-fg); }
 .kit .library .sound-name:hover { color: var(--ss-accent); }
 .kit .unity-text-field__input, .kit .unity-float-field__input { color: var(--ss-fg); }
+
+/* Main toolbar and its transient Quick Panel share Studio's palette. */
+#ss-launch.kit {
+    flex-grow: 0; height: 24px; min-height: 24px; margin: 0 3px; padding: 0 6px;
+    background-image: none; background-color: var(--ss-panel); color: var(--ss-fg); border-color: var(--ss-accent);
+    border-width: 1px; border-radius: 5px; overflow: hidden; font-size: 12px;
+}
+#ss-launch.kit .unity-editor-toolbar-element__label { color: var(--ss-fg); -unity-font-style: bold; font-size: 12px; }
+#ss-launch.kit .unity-icon { -unity-background-image-tint-color: var(--ss-accent); }
+#ss-launch.kit .unity-icon-arrow { -unity-background-image-tint-color: var(--ss-accent); }
+#ss-launch.kit:hover, #ss-launch.kit:focus { background-color: var(--ss-highlight); }
+#ss-launch.kit:active { background-color: var(--ss-soft); border-color: var(--ss-secondary); }
+#ss-launch.kit.motion { transition-property: background-color, border-color; transition-duration: 120ms; }
+#ss-launch.kit.ss-drop { background-color: var(--ss-highlight); border-color: var(--ss-secondary); border-width: 2px; }
+.ss-shine { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }
+.ss-warning { position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; border-radius: 3px; background-color: var(--ss-danger); }
+#ss-quick { width: 336px; padding: 12px; background-color: var(--ss-panel); border-width: 1px; border-color: var(--ss-edge); }
+#ss-quick .row { flex-wrap: nowrap; }
+#ss-quick .ss-list { background-color: var(--ss-bg); padding: 5px 8px; border-radius: 6px; margin: 5px 2px; flex-grow: 1; justify-content: center; }
+#ss-quick Button { padding: 3px 8px; margin: 3px 2px; min-height: 29px; }
+#ss-quick .ss-name { flex-grow: 1; flex-shrink: 1; flex-basis: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -unity-text-align: middle-left; background-color: var(--ss-bg); border-width: 0; }
+#ss-quick .ss-name:hover, #ss-quick .ss-name:focus { color: var(--ss-accent); }
+#ss-quick .ss-listen { color: var(--ss-accent); width: 32px; }
+#ss-quick .ss-fill { height: 100%; background-color: var(--ss-secondary); }
+#ss-quick .ss-caption { margin: 5px 3px 0 3px; color: var(--ss-sub); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -147,6 +147,7 @@ namespace Kinan.SoundSmith.Editor
         }
         void Go(string next)
         {
+            if(remaining>0 && next!="Designer") Stop();
             if(next!="Library" && next!="Designer") { Stop(); Audition.ClearCache(); }
             tab=next; welcome=false; Build();
         }
@@ -194,9 +195,9 @@ namespace Kinan.SoundSmith.Editor
             {
                 nav=Row(frame); nav.AddToClassList("tabs");
                 Link("Library"); Link("Designer"); Link("Mixer");
-                var more=new ToolbarMenu{text=tab=="Performance"||tab=="Monitor"||tab=="Help"||tab=="Overview"?tab:"More"};
+                var more=new ToolbarMenu{text=tab=="Performance"||tab=="Monitor"||tab=="Diagnostics"||tab=="Help"||tab=="Overview"?tab:"More"};
                 void Item(string item)=>more.menu.AppendAction(item,_=>Go(item));
-                Item("Overview"); Item("Performance"); Item("Monitor");
+                Item("Overview"); Item("Performance"); Item("Monitor"); Item("Diagnostics");
                 if(config.multiplayer) Link("Multiplayer");
                 if(Rights.Enabled) Link("Rights");
                 Item("Settings"); Item("Help");
@@ -224,6 +225,7 @@ namespace Kinan.SoundSmith.Editor
                 case "Mixer": Mixer(); break;
                 case "Performance": Performance(); break;
                 case "Monitor": Monitor(); break;
+                case "Diagnostics": Diagnostics(); break;
                 case "Settings": Settings(); break;
                 case "Multiplayer": Multiplayer(); break;
                 case "Rights": Rights.Draw(this,page); break;
@@ -317,12 +319,13 @@ namespace Kinan.SoundSmith.Editor
                 Rights.Enabled=rights;
                 EditorPrefs.SetBool(Pref+"Tips",tips); EditorPrefs.SetBool(Pref+"Advanced",advanced);
                 EditorPrefs.SetBool(Pref+"Cursor",cursor); EditorPrefs.SetBool(Pref+"Motion",motion);
+                SoundSmithToolbar.Refresh();
                 Go("Overview");
             },primary:true);
         }
         void ToggleOption(string key,bool value)
         {
-            EditorPrefs.SetBool(Pref+key,value); Build();
+            EditorPrefs.SetBool(Pref+key,value); SoundSmithToolbar.Refresh(); Build();
         }
         internal enum Palette { Day, Dark, Burgundy, Lagoon }
         internal static Palette Skin => (Palette)Mathf.Clamp(EditorPrefs.GetInt(Pref+"Theme",1),0,3);
@@ -332,6 +335,7 @@ namespace Kinan.SoundSmith.Editor
             picker.AddToClassList("palette");
             picker.RegisterValueChangedCallback(e=>{
                 EditorPrefs.SetInt(Pref+"Theme",(int)(Palette)e.newValue);
+                SoundSmithToolbar.Refresh();
                 StudioPointer.Release();
                 RebuildInPlace();
             });
@@ -347,12 +351,13 @@ namespace Kinan.SoundSmith.Editor
             Check(p,"SoundSmith cursor",Option("Cursor"),b=>ToggleOption("Cursor",b),"Use an amber pointer inside SoundSmith Studio.");
             Check(p,"Interface animations",Option("Motion"),b=>ToggleOption("Motion",b),"Animate button color changes.");
             Check(p,"Advanced controls",Advanced,b=>ToggleOption("Advanced",b),"Show filters, room shaping and playback rules.");
+            ToolbarSettings();
             var shared=Card(page,"Project features","Changes to runtime services take effect on the next initialization.");
             Check(shared,"Multiplayer",config.multiplayer,b=>{ Config(()=>config.multiplayer=b); Build(); },"Show network tools and enable event tracking.");
             Check(shared,"Audio rights checker",Rights.Enabled,b=>{Rights.Enabled=b; Build();},"Manual local review only. Existing records are preserved.");
             if(Rights.Enabled) Check(shared,"Online recognition",Rights.Online,b=>Rights.Online=b,"Allow confirmation prompts for individual AudD lookups.");
             search.RegisterValueChangedCallback(e=>page.Query<Toggle>().ForEach(t=>t.style.display=
-                t.label.IndexOf(e.newValue,StringComparison.OrdinalIgnoreCase)>=0 ? DisplayStyle.Flex : DisplayStyle.None));
+                (t.label??t.text??"").IndexOf(e.newValue,StringComparison.OrdinalIgnoreCase)>=0 ? DisplayStyle.Flex : DisplayStyle.None));
             Btn(page,"Performance profiles",()=>Go("Performance"));
             Btn(page,"Reopen welcome",()=>{welcome=true; Build();});
         }
@@ -360,6 +365,8 @@ namespace Kinan.SoundSmith.Editor
         {
             Heading("Quick guide","F1 opens this page. Hover over controls for tips.");
             Card(page,"Play a sound","Drag an AudioClip into Library. Assign the created sound to an Audio Emitter and press Play. A camera with one Audio Listener must be active. If silent, uncheck Disable Unity Audio in Project Settings.");
+            Card(page,"Pitch movement","Enable Pitch movement in Playback. Choose One Way, Back and Forth or Random Glide. Try From 0.8, To 1.2 and one second per move. Press B Edited to listen.");
+            Card(page,"Troubleshooting","Open More → Monitor to see playback decisions. More → Diagnostics checks saved files or runs a muted burst in Play Mode.");
             Card(page,"Edit a sound","Drag a knob up or down. Hold Shift for precision, double-click to reset or type a value. Ctrl/Cmd + Z undoes changes. Space toggles preview in Designer.");
             Card(page,"Listen from anywhere","Click the waveform to seek. Set Start copies the playhead time. Save to use it in the game. Loop repeats the whole recording after the first pass.");
             Card(page,"Choose a mode","Dry skips EQ and reverb. Live uses a limited effect slot. Bake renders new WAVs into your Assets. Keep the originals for editing.");

@@ -54,6 +54,7 @@ namespace Kinan.SoundSmith.Editor
             baseline=null;
             if(asset)
             {
+                RecentSounds.Record(asset);
                 cue=Instantiate(asset);
                 cue.name=asset.name;
                 cue.hideFlags=HideFlags.HideAndDontSave;
@@ -100,6 +101,11 @@ namespace Kinan.SoundSmith.Editor
             string path=AssetDatabase.GetAssetPath(asset);
             if(!AssetDatabase.IsOpenForEdit(asset) || !File.Exists(path) || new FileInfo(path).IsReadOnly)
                 throw new IOException("Sound is read-only. Check file permissions before saving.");
+            if(cue.processing==Processing.Baked && (cue.baked.Length!=cue.clips.Length || cue.baked.Any(c=>!c) || cue.bakeVersion!=AudioRender.Stamp(cue)))
+                throw new InvalidOperationException("Baked sound is outdated. Choose Live or Dry before saving and bake again.");
+            if(cue.clips.Length>0 && cue.clips.Any(c=>c) && !Enumerable.Range(0,cue.clips.Length).Any(i=>cue.clips[i] && cue.Weight(i)>0))
+                throw new InvalidOperationException("Set at least one assigned variation to a positive weight.");
+            PreparedAudio.Prepare(cue);
             string before=Snapshot(asset);
             try
             {
@@ -114,6 +120,7 @@ namespace Kinan.SoundSmith.Editor
                 throw;
             }
             baseline=Snapshot(cue);
+            RecentSounds.Record(asset);
             if(!playing) { playhead=cue.startSeconds; RefreshTransport(); }
             base.SaveChanges();
             RefreshDirty();
@@ -217,13 +224,13 @@ namespace Kinan.SoundSmith.Editor
         void LoopControl(VisualElement row,Sound sound)
         {
             var toggle=new Toggle{text="Loop",value=sound==asset?cue.loop:sound.loop,
-                tooltip=Tips?"Repeat the full sound after the first pass. Save to apply in game.":""};
+                tooltip=Tips?"Repeat the sound or its selected loop region. Save to apply in game.":""};
             toggle.AddToClassList("loop");
             toggle.RegisterValueChangedCallback(e=>{
                 bool next=e.newValue;
                 toggle.SetValueWithoutNotify(e.previousValue);
                 Safe(()=>WithSound(sound,()=>{
-                    Change(()=>cue.loop=next);
+                    ChangeMix(()=>cue.loop=next,tab=="Designer");
                     toggle.SetValueWithoutNotify(next);
                 }));
             });
@@ -236,6 +243,8 @@ namespace Kinan.SoundSmith.Editor
             float seconds=selected?playhead:sound.startSeconds;
             var waveform=new Waveform(clip,seconds,selected?cue.startSeconds:sound.startSeconds,time=>
                 Safe(()=>WithSound(sound,()=>{playhead=time;if(!designer)original=false;Preview();})));
+            if(selected && cue.Region) waveform.Region(cue.loopStart,cue.loopEnd);
+            else if(!selected && sound.Region) waveform.Region(sound.loopStart,sound.loopEnd);
             parent.Add(waveform);
             var line=Row(parent);
             var clock=Text(line,Clock(seconds,clip),"pill");

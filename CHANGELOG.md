@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.1 · 2026-12-22 · Dependable loops
+
+### Playback
+
+- Loops that start out of range now wait and begin when the listener arrives. Before, they stayed silent for good.
+- Loops that lose their voice keep a valid handle and resume at the right position. One-shots are replaced first, and the farthest loop yields before nearer ones.
+- Emitters that share a looping Sound take turns within Max instances, nearest first.
+- Ignore disabled AudioListeners when measuring distance. Follow camera switches. SetListener now survives scene loads.
+- Continue music, loops and one-shots after the audio device or sample rate changes.
+- Seed randomness differently on every launch. Scramble multiplayer seeds so that counting up from 1 no longer picks the same variation. Update all clients together.
+- FadeOut cancels a sound that has not started. An emitter's fade finishes after its object is destroyed. Paused schedules keep their remaining delay.
+- Ignore play calls while the application quits, which avoids objects left in the scene.
+- Play Live sounds dry on WebGL, where Unity cannot run them.
+
+### Scripting
+
+- Rename Audio to SoundSmithAudio to avoid clashes with namespaces such as MyGame.Audio. The old name forwards every call and shows a warning.
+- Add StopMusic, IsPlaying, StopBus, PauseBus, IsBusPaused, Waiting, VoiceHandle.IsWaiting and AudioEmitter.IsPlaying.
+- PlayMusic continues a track that is already playing. Pass restart: true to start over.
+- Explain setup mistakes in the Console, once per object, in the editor and development builds.
+
+### Editor
+
+- Add play and edit buttons to every Sound field, a Sound inspector and range circles for emitters. Double-click a Sound to open Studio.
+- Choose mobile and desktop profiles separately in Welcome. Before, Get started applied the mobile profile to desktop as well.
+- Load long loop regions, mixes and bakes like their source recording instead of as uncompressed audio.
+- Find rendered WAVs that nothing uses in Diagnostics and move them to the trash.
+- Show waiting loops in Monitor and the Quick Panel.
+
+### Project
+
+- Add game sessions that run in the editor and in a built player, and a regression test for each fix.
+- Add a Unity test workflow for GitHub Actions and a script that creates a test project.
+
 ## 0.3.0 · Unity toolbar, sound design and diagnostics
 
 ### Unity toolbar and Quick Panel

@@ -16,76 +16,76 @@ namespace Kinan.SoundSmith.Tests
             clip=AudioClip.Create("tone",16000,1,16000,false);
             sound=ScriptableObject.CreateInstance<Sound>();
             sound.clips=new[]{clip};sound.maxInstances=64;
-            Audio.Initialize(cfg,new VoiceBudget(6,2,1,1));
+            SoundSmithAudio.Initialize(cfg,new VoiceBudget(6,2,1,1));
         }
         [TearDown] public void End()
         {
-            Audio.Shutdown();
+            SoundSmithAudio.Shutdown();
             Object.Destroy(sound); Object.Destroy(clip); Object.Destroy(cfg);
         }
         [Test] public void BoundsAndHandles()
         {
-            var old=Audio.Play(sound);
-            for(int i=0;i<500;i++) Audio.Play(sound);
-            Assert.AreEqual(3,Audio.Active);
-            Assert.AreEqual(498,Audio.Stolen);
+            var old=SoundSmithAudio.Play(sound);
+            for(int i=0;i<500;i++) SoundSmithAudio.Play(sound);
+            Assert.AreEqual(3,SoundSmithAudio.Active);
+            Assert.AreEqual(498,SoundSmithAudio.Stolen);
             Assert.IsFalse(old.IsValid);
-            old.Stop(); Assert.AreEqual(3,Audio.Active);
+            old.Stop(); Assert.AreEqual(3,SoundSmithAudio.Active);
             sound.bus=AudioBus.UI;
-            Assert.IsTrue(Audio.Play(sound).IsValid);
-            Audio.PlayMusic(sound); Audio.PlayMusic(sound);
-            Assert.AreEqual(6,Audio.Active);
-            Audio.StopAll(); Assert.AreEqual(0,Audio.Active);
+            Assert.IsTrue(SoundSmithAudio.Play(sound).IsValid);
+            SoundSmithAudio.PlayMusic(sound); SoundSmithAudio.PlayMusic(sound,restart:true);
+            Assert.AreEqual(6,SoundSmithAudio.Active);
+            SoundSmithAudio.StopAll(); Assert.AreEqual(0,SoundSmithAudio.Active);
         }
         [Test] public void RejectsSilentOrIncompleteRequests()
         {
-            Assert.IsFalse(Audio.Play(null).IsValid);
-            sound.clips=new AudioClip[0]; Assert.IsFalse(Audio.Play(sound).IsValid);
+            Assert.IsFalse(SoundSmithAudio.Play(null).IsValid);
+            sound.clips=new AudioClip[0]; Assert.IsFalse(SoundSmithAudio.Play(sound).IsValid);
         }
         [Test] public void LiveLimitAndDryFallback()
         {
             sound.processing=Processing.Live;
-            Audio.Play(sound); Audio.Play(sound);
-            Assert.AreEqual(2,Audio.Active); Assert.AreEqual(1,Audio.LiveEffects);
-            cfg.dryFallback=false; cfg.steal=false; Assert.IsFalse(Audio.Play(sound).IsValid);
+            SoundSmithAudio.Play(sound); SoundSmithAudio.Play(sound);
+            Assert.AreEqual(2,SoundSmithAudio.Active); Assert.AreEqual(1,SoundSmithAudio.LiveEffects);
+            cfg.dryFallback=false; cfg.steal=false; Assert.IsFalse(SoundSmithAudio.Play(sound).IsValid);
         }
         [Test] public void CooldownAndCap()
         {
-            sound.cooldown=5; Assert.IsTrue(Audio.Play(sound).IsValid);
-            Assert.IsFalse(Audio.Play(sound).IsValid);
-            sound.cooldown=0; sound.maxInstances=1; Assert.IsFalse(Audio.Play(sound).IsValid);
-            Assert.AreEqual(2,Audio.Throttled);
+            sound.cooldown=5; Assert.IsTrue(SoundSmithAudio.Play(sound).IsValid);
+            Assert.IsFalse(SoundSmithAudio.Play(sound).IsValid);
+            sound.cooldown=0; sound.maxInstances=1; Assert.IsFalse(SoundSmithAudio.Play(sound).IsValid);
+            Assert.AreEqual(2,SoundSmithAudio.Throttled);
         }
         [Test] public void NetworkOptInAndDuplicatePrevention()
         {
             var catalog=ScriptableObject.CreateInstance<SoundCatalog>();
             catalog.entries=new[]{new SoundCatalog.Entry{id=7,sound=sound}};
             var e=new SoundEvent{seed=123,eventId=9,soundId=7,startTime=4};
-            Assert.IsFalse(Audio.PlayEvent(catalog,e,4).IsValid);
-            cfg.multiplayer=true;Audio.Initialize(cfg);
-            Assert.IsTrue(Audio.PlayEvent(catalog,e,4).IsValid);
-            Assert.IsFalse(Audio.PlayEvent(catalog,e,4).IsValid);
-            e.eventId++; Assert.IsFalse(Audio.PlayEvent(catalog,e,8).IsValid);
-            sound.loop=true;e.eventId++; Assert.IsTrue(Audio.PlayEvent(catalog,e,8).IsValid);
+            Assert.IsFalse(SoundSmithAudio.PlayEvent(catalog,e,4).IsValid);
+            cfg.multiplayer=true;SoundSmithAudio.Initialize(cfg);
+            Assert.IsTrue(SoundSmithAudio.PlayEvent(catalog,e,4).IsValid);
+            Assert.IsFalse(SoundSmithAudio.PlayEvent(catalog,e,4).IsValid);
+            e.eventId++; Assert.IsFalse(SoundSmithAudio.PlayEvent(catalog,e,8).IsValid);
+            sound.loop=true;e.eventId++; Assert.IsTrue(SoundSmithAudio.PlayEvent(catalog,e,8).IsValid);
             Object.Destroy(catalog);
         }
         [UnityTest] public IEnumerator SchedulingAndLifetime()
         {
-            var handle=Audio.PlayDelayed(sound,2);
+            var handle=SoundSmithAudio.PlayDelayed(sound,2);
             yield return null;
             Assert.IsTrue(handle.IsValid);
             var t=new GameObject("follow");
-            Audio.SetListener(t.transform);
-            Assert.IsFalse(Audio.PlayAt(sound,Vector3.one*99).IsValid);
-            var follow=Audio.PlayFollowing(sound,t.transform);
+            SoundSmithAudio.SetListener(t.transform);
+            Assert.IsFalse(SoundSmithAudio.PlayAt(sound,Vector3.one*99).IsValid);
+            var follow=SoundSmithAudio.PlayFollowing(sound,t.transform);
             Object.Destroy(t); yield return null; yield return null;
             Assert.IsFalse(follow.IsValid);
-            Audio.Initialize(cfg); Assert.IsFalse(handle.IsValid);
+            SoundSmithAudio.Initialize(cfg); Assert.IsFalse(handle.IsValid);
         }
         [Test] public void SavedStartAndMusicLoopDoNotLeakBetweenRequests()
         {
             sound.startSeconds=.4f;
-            var handle=Audio.PlayMusic(sound,0);
+            var handle=SoundSmithAudio.PlayMusic(sound,0);
             Assert.IsTrue(handle.IsValid);
             var voice=System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None),a=>a.clip==clip);
             Assert.IsNotNull(voice);
@@ -93,7 +93,7 @@ namespace Kinan.SoundSmith.Tests
             Assert.That(voice.time,Is.InRange(.39f,.55f));
             handle.Stop();
             sound.startSeconds=0; sound.loop=true;
-            Assert.IsTrue(Audio.PlayMusic(sound,0).IsValid);
+            Assert.IsTrue(SoundSmithAudio.PlayMusic(sound,0).IsValid);
             Assert.IsTrue(voice.loop);
             Assert.Less(voice.time,.15f);
         }
@@ -102,13 +102,13 @@ namespace Kinan.SoundSmith.Tests
             var catalog=ScriptableObject.CreateInstance<SoundCatalog>();
             try
             {
-                cfg.multiplayer=true; Audio.Initialize(cfg);
+                cfg.multiplayer=true; SoundSmithAudio.Initialize(cfg);
                 sound.startSeconds=.5f; sound.pitch=2;
                 catalog.entries=new[]{new SoundCatalog.Entry{id=7,sound=sound}};
                 var message=new SoundEvent{seed=5,eventId=1,soundId=7,startTime=4};
-                Assert.IsFalse(Audio.PlayEvent(catalog,message,4.3).IsValid);
+                Assert.IsFalse(SoundSmithAudio.PlayEvent(catalog,message,4.3).IsValid);
                 sound.loop=true; message.eventId++;
-                Assert.IsTrue(Audio.PlayEvent(catalog,message,4.3).IsValid);
+                Assert.IsTrue(SoundSmithAudio.PlayEvent(catalog,message,4.3).IsValid);
                 var voice=System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None),a=>a.clip==clip);
                 Assert.That(voice.time,Is.InRange(.09f,.25f));
             }
@@ -141,7 +141,7 @@ namespace Kinan.SoundSmith.Tests
             sound.pitchMovement=true; sound.pitchPath=PitchPath.OneWay;
             sound.pitchFrom=.5f; sound.pitchTo=1.5f; sound.secondsPerMove=.35f;
             sound.loop=true;
-            var handle=Audio.Play(sound);
+            var handle=SoundSmithAudio.Play(sound);
             var source=System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None),s=>s.clip==clip);
             Assert.AreEqual(.5f,source.pitch,.01f);
             yield return new WaitForSecondsRealtime(.12f);
@@ -154,7 +154,7 @@ namespace Kinan.SoundSmith.Tests
             Assert.AreEqual(1.5f,source.pitch,.001);
             handle.SetPitch(.7f); yield return null;
             Assert.AreEqual(.7f,source.pitch,.001);
-            Assert.AreEqual(1,Audio.Active); Assert.Zero(Audio.LiveEffects);
+            Assert.AreEqual(1,SoundSmithAudio.Active); Assert.Zero(SoundSmithAudio.LiveEffects);
         }
         [Test] public void RepeatGuardSurvivesStoppedVoiceAndRespectsWeights()
         {
@@ -166,7 +166,7 @@ namespace Kinan.SoundSmith.Tests
                 AudioClip previous=null;
                 for(int i=0;i<6;i++)
                 {
-                    var handle=Audio.Play(sound);
+                    var handle=SoundSmithAudio.Play(sound);
                     var voice=System.Array.Find(Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None),s=>s.clip==clip || s.clip==second);
                     Assert.AreNotSame(previous,voice.clip);
                     previous=voice.clip;
@@ -178,13 +178,13 @@ namespace Kinan.SoundSmith.Tests
 #if UNITY_EDITOR
         [Test] public void StressBurstLeavesTheGamePoolAndLogUntouched()
         {
-            var handle=Audio.Play(sound);
+            var handle=SoundSmithAudio.Play(sound);
             int revision=PlaybackLog.Revision;
             var type=System.Type.GetType("Kinan.SoundSmith.Editor.SoundSmithStudio, Kinan.SoundSmith.Editor",true);
             var method=type.GetMethod("Burst",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
             var report=(string)method.Invoke(null,new object[]{sound,cfg,500});
             StringAssert.Contains("500 requests",report);
-            Assert.AreEqual(1,Audio.Active);
+            Assert.AreEqual(1,SoundSmithAudio.Active);
             Assert.IsTrue(handle.IsValid);
             Assert.AreEqual(revision,PlaybackLog.Revision);
         }
@@ -192,24 +192,25 @@ namespace Kinan.SoundSmith.Tests
         [Test] public void LogIsBoundedAndRecordsRejectionReason()
         {
             PlaybackLog.Clear();
-            sound.cooldown=4; Audio.Play(sound);
+            sound.cooldown=4; SoundSmithAudio.Play(sound);
             Assert.AreEqual("Playing",PlaybackLog.Latest(0).result);
-            for(int i=0;i<140;i++) Audio.Play(sound);
+            for(int i=0;i<140;i++) SoundSmithAudio.Play(sound);
             Assert.AreEqual(128,PlaybackLog.Count);
             Assert.AreEqual("Cooldown",PlaybackLog.Latest(0).result);
         }
 #endif
         [Test] public void WarmingAndPlaybackBenchmark()
         {
-            for(int i=0;i<100;i++) Audio.Play(sound).Stop();
+            for(int i=0;i<100;i++) SoundSmithAudio.Play(sound).Stop();
             var timer=new System.Diagnostics.Stopwatch();
             long start=System.GC.GetAllocatedBytesForCurrentThread();
             timer.Start();
-            for(int i=0;i<10000;i++) Audio.Play(sound).Stop();
+            for(int i=0;i<10000;i++) SoundSmithAudio.Play(sound).Stop();
             timer.Stop();
             long alloc=System.GC.GetAllocatedBytesForCurrentThread()-start;
             Debug.Log($"SoundSmith benchmark 10000 Play/Stop in {timer.Elapsed.TotalMilliseconds:F3} ms, {alloc} bytes on calling thread, {SystemInfo.processorType}, {Application.unityVersion}");
-            Assert.AreEqual(0,Audio.Active);
+            Assert.AreEqual(0,SoundSmithAudio.Active);
+            Assert.Zero(alloc);
         }
     }
 }

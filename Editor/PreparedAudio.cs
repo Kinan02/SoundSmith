@@ -129,7 +129,7 @@ namespace Kinan.SoundSmith.Editor
             {
                 var data=Mix(s,i,out int channels);
                 string path=AssetDatabase.GenerateUniqueAssetPath($"{root}/{stamp}-{i}.wav");
-                results[i]=AudioRender.ImportWav(path,data,channels,s.clips[i].frequency);
+                results[i]=AudioRender.ImportWav(path,data,channels,s.clips[i].frequency,s.clips[i]);
             }
             s.prepared=results;
             s.preparationVersion=stamp;

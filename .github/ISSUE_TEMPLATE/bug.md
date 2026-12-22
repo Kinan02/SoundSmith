@@ -12,4 +12,4 @@ Unity version, SoundSmith version, platform, install method, profile and enabled
 
 ## Expected and observed behavior
 
-Include any relevant console messages without API tokens or confidential file paths.
+Include the last lines of More → Monitor → Sound Inspector and any relevant console messages without API tokens or confidential file paths.

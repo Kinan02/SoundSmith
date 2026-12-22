@@ -60,7 +60,7 @@ subprocess.run(args+['--','-executeMethod','ExportKit.Run'],check=True)
 legacy=out/f'SoundSmith-{version}.unitypackage'
 with tarfile.open(legacy) as package:
     paths=[package.extractfile(m).read().decode().strip() for m in package if m.name.endswith('/pathname')]
-    assert 'Assets/SoundSmith/Runtime/Audio.cs' in paths
+    assert 'Assets/SoundSmith/Runtime/SoundSmithAudio.cs' in paths
     assert 'Assets/SoundSmith/Editor/SoundSmithStudio.cs' in paths
     assert 'Assets/SoundSmith/Documentation/Migration.md' in paths
     assert 'Assets/SoundSmith/Editor/StudioLibrary.cs' in paths

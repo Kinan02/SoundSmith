@@ -15,12 +15,12 @@ namespace Kinan.SoundSmith.Samples
         [ContextMenu("Play")]
         public void Play()
         {
-            if(Application.isPlaying) current=Audio.Play(sound);
+            if(Application.isPlaying) current=SoundSmithAudio.Play(sound);
         }
         [ContextMenu("Play here")]
         public void PlayHere()
         {
-            if(Application.isPlaying) current=Audio.PlayAt(sound,transform.position);
+            if(Application.isPlaying) current=SoundSmithAudio.PlayAt(sound,transform.position);
         }
         [ContextMenu("Fade out")]
         public void Fade() => current.FadeOut(.25f);
@@ -34,9 +34,9 @@ namespace Kinan.SoundSmith.Samples
                 eventId=++sequence, soundId=soundId, startTime=now, seed=305,
                 position=transform.position, spatial=true
             };
-            current=Audio.PlayEvent(catalog,message,now);
+            current=SoundSmithAudio.PlayEvent(catalog,message,now);
             // The same event ID is ignored on confirmation.
-            Audio.PlayEvent(catalog,message,now+.03);
+            SoundSmithAudio.PlayEvent(catalog,message,now+.03);
         }
         void OnDisable()=>current.Stop();
     }

@@ -98,7 +98,7 @@ namespace Kinan.SoundSmith.Editor
             EditorApplication.playModeStateChanged-=Mode;
             Stop();
             Audition.ClearCache();
-            if(Application.isPlaying && asset) Audio.RefreshSound(asset);
+            if(Application.isPlaying && asset) SoundSmithAudio.RefreshSound(asset);
             StudioPointer.Release();
             if(config && !AssetDatabase.Contains(config)) DestroyImmediate(config);
         }
@@ -299,9 +299,12 @@ namespace Kinan.SoundSmith.Editor
         void Welcome()
         {
             Heading("Welcome to SoundSmith","Start with a profile. You can change these choices later in Settings.");
-            var setup=Card(page,"Performance profile","Apply a starting budget to both platforms or skip to keep platform defaults.");
-            QualityTier tier=config.mobile;
-            Choice(setup,"Profile",tier,e=>tier=(QualityTier)e,"Mobile Balanced preallocates up to 24 voices.");
+            bool shared=AssetDatabase.Contains(config);
+            var setup=Card(page,"Performance profiles",shared?"Your team already saved these. Changing them here changes them for everyone.":
+                "Pick a starting budget for each platform or skip to keep these defaults.");
+            QualityTier mobile=config.mobile,desktop=config.desktop;
+            Choice(setup,"Mobile",mobile,e=>mobile=(QualityTier)e,"Used on Android and iOS. Mobile Balanced preallocates up to 24 voices.").name="welcome-mobile";
+            Choice(setup,"Desktop",desktop,e=>desktop=(QualityTier)e,"Used on Windows, macOS and Linux. PC Balanced preallocates up to 48 voices.").name="welcome-desktop";
             bool network=config.multiplayer,rights=Rights.Enabled;
             var options=Card(page,"Optional features","You can create and ship a game with both features off.");
             Check(options,"Multiplayer",network,b=>network=b,"Enable transport-neutral sound events.");
@@ -315,13 +318,19 @@ namespace Kinan.SoundSmith.Editor
             var row=Row(page);
             Btn(row,"Skip",()=>Go("Overview"));
             Btn(row,"Get started",()=>{
-                Config(()=>{config.mobile=config.desktop=tier; config.multiplayer=network;});
+                ApplyWelcome(mobile,desktop,network);
                 Rights.Enabled=rights;
                 EditorPrefs.SetBool(Pref+"Tips",tips); EditorPrefs.SetBool(Pref+"Advanced",advanced);
                 EditorPrefs.SetBool(Pref+"Cursor",cursor); EditorPrefs.SetBool(Pref+"Motion",motion);
                 SoundSmithToolbar.Refresh();
                 Go("Overview");
             },primary:true);
+        }
+        // A teammate opening the project for the first time must not rewrite shared settings by accident.
+        void ApplyWelcome(QualityTier mobile,QualityTier desktop,bool network)
+        {
+            if(AssetDatabase.Contains(config) && config.mobile==mobile && config.desktop==desktop && config.multiplayer==network) return;
+            Config(()=>{config.mobile=mobile; config.desktop=desktop; config.multiplayer=network;});
         }
         void ToggleOption(string key,bool value)
         {
@@ -355,6 +364,7 @@ namespace Kinan.SoundSmith.Editor
             var shared=Card(page,"Project features","Changes to runtime services take effect on the next initialization.");
             Check(shared,"Multiplayer",config.multiplayer,b=>{ Config(()=>config.multiplayer=b); Build(); },"Show network tools and enable event tracking.");
             Check(shared,"Audio rights checker",Rights.Enabled,b=>{Rights.Enabled=b; Build();},"Manual local review only. Existing records are preserved.");
+            Check(shared,"Console warnings",config.warnings,b=>Config(()=>config.warnings=b),"Explain missing Sounds, clips and other setup mistakes in the editor and development builds.");
             if(Rights.Enabled) Check(shared,"Online recognition",Rights.Online,b=>Rights.Online=b,"Allow confirmation prompts for individual AudD lookups.");
             search.RegisterValueChangedCallback(e=>page.Query<Toggle>().ForEach(t=>t.style.display=
                 (t.label??t.text??"").IndexOf(e.newValue,StringComparison.OrdinalIgnoreCase)>=0 ? DisplayStyle.Flex : DisplayStyle.None));
@@ -366,6 +376,7 @@ namespace Kinan.SoundSmith.Editor
             Heading("Quick guide","F1 opens this page. Hover over controls for tips.");
             Card(page,"Play a sound","Drag an AudioClip into Library. Assign the created sound to an Audio Emitter and press Play. A camera with one Audio Listener must be active. If silent, uncheck Disable Unity Audio in Project Settings.");
             Card(page,"Pitch movement","Enable Pitch movement in Playback. Choose One Way, Back and Forth or Random Glide. Try From 0.8, To 1.2 and one second per move. Press B Edited to listen.");
+            Card(page,"Ambience and other loops","Loops start when the player comes into range, pause their place when the pool is busy and resume on their own. Monitor lists the ones that are waiting.");
             Card(page,"Troubleshooting","Open More → Monitor to see playback decisions. More → Diagnostics checks saved files or runs a muted burst in Play Mode.");
             Card(page,"Edit a sound","Drag a knob up or down. Hold Shift for precision, double-click to reset or type a value. Ctrl/Cmd + Z undoes changes. Space toggles preview in Designer.");
             Card(page,"Listen from anywhere","Click the waveform to seek. Set Start copies the playhead time. Save to use it in the game. Loop repeats the whole recording after the first pass.");

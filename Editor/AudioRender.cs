@@ -83,19 +83,43 @@ namespace Kinan.SoundSmith.Editor
             return Hash128.Compute(b.ToString()).ToString();
         }
 
-        internal static AudioClip ImportWav(string path,float[] wave,int channels,int rate)
+        internal const float LongRender=10;
+        // Short renders stay uncompressed. Long ones load like the recording they came from, so a
+        // streamed song does not turn into tens of megabytes of memory when it gets a loop region.
+        internal static AudioClip ImportWav(string path,float[] wave,int channels,int rate,AudioClip source=null)
         {
             File.WriteAllBytes(path,Wav(wave,channels,rate));
             AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
             var importer=(AudioImporter)AssetImporter.GetAtPath(path);
-            var sample=importer.defaultSampleSettings;
-            sample.compressionFormat=AudioCompressionFormat.PCM;
-            sample.loadType=AudioClipLoadType.DecompressOnLoad;
-            importer.defaultSampleSettings=sample;
+            if((float)wave.Length/channels/rate<LongRender || !CopyImport(source,importer))
+            {
+                var sample=importer.defaultSampleSettings;
+                sample.compressionFormat=AudioCompressionFormat.PCM;
+                sample.loadType=AudioClipLoadType.DecompressOnLoad;
+                importer.defaultSampleSettings=sample;
+            }
             importer.SaveAndReimport();
             var result=AssetDatabase.LoadAssetAtPath<AudioClip>(path);
             if(!result) throw new InvalidOperationException("Unity could not import "+path);
             return result;
+        }
+
+        static bool CopyImport(AudioClip source,AudioImporter to)
+        {
+            if(!source || !(AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(source)) is AudioImporter from)) return false;
+            AudioImporterSampleSettings Adapt(AudioImporterSampleSettings s)
+            {
+                // MP3 pads its ends, which leaves a gap in loops. The rendered rate already matches the source.
+                if(s.compressionFormat==AudioCompressionFormat.MP3) s.compressionFormat=AudioCompressionFormat.Vorbis;
+                s.sampleRateSetting=AudioSampleRateSetting.PreserveSampleRate;
+                return s;
+            }
+            to.defaultSampleSettings=Adapt(from.defaultSampleSettings);
+            to.loadInBackground=from.loadInBackground;
+            foreach(var platform in new[]{BuildTargetGroup.Standalone,BuildTargetGroup.Android,BuildTargetGroup.iOS,BuildTargetGroup.WebGL})
+                if(from.ContainsSampleSettingsOverride(platform))
+                    to.SetOverrideSampleSettings(platform,Adapt(from.GetOverrideSampleSettings(platform)));
+            return true;
         }
 
         internal static void Bake(Sound cue)
@@ -114,7 +138,7 @@ namespace Kinan.SoundSmith.Editor
                 var path=AssetDatabase.GenerateUniqueAssetPath($"{root}/{id}-{i}.wav");
                 var samples=PreparedAudio.Mix(cue,i,out int channels);
                 var wave=Process(samples,clip.frequency,channels,cue.tone,cue.loop);
-                results[i]=ImportWav(path,wave,channels,clip.frequency);
+                results[i]=ImportWav(path,wave,channels,clip.frequency,clip);
             }
             Undo.RecordObject(cue,"Bake Audio");
             cue.baked=results; cue.bakeVersion=Stamp(cue); cue.processing=Processing.Baked;
@@ -191,6 +215,8 @@ namespace Kinan.SoundSmith.Editor
         static float[] buffer;
         static readonly float[] rates=new float[Slots];
         internal static float Position {get; private set;}
+        /// <summary>Changes with every preview, so a caller can tell whether another one took over.</summary>
+        internal static int Session {get; private set;}
         internal static bool Finished => stream==null || played>=finish;
         internal static void ClearCache()
         {
@@ -252,6 +278,7 @@ namespace Kinan.SoundSmith.Editor
         internal static void Play(Sound sound,bool original,int index,float seconds,uint seed=1,bool single=false)
         {
             Stop();
+            Session++;
             var clip=sound.clips[index];
             var play=Method("PlayPreviewClip") ?? throw new NotSupportedException("Editor audio preview unavailable.");
             try

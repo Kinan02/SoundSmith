@@ -46,7 +46,7 @@ namespace Kinan.SoundSmith.Editor
         Label status;
         Button current;
         IVisualElementScheduledItem pump;
-        uint seed=0x9E3779B9;
+        uint seed=SoundDesign.Scramble(unchecked((uint)DateTime.UtcNow.Ticks));
 
         internal QuickPanel() : this(EditorApplication.isPlaying) {}
         internal QuickPanel(bool playing)
@@ -175,12 +175,12 @@ namespace Kinan.SoundSmith.Editor
             var issues=Text(body,"");
             void UpdateStats()
             {
-                var budget=Audio.Capacity;
-                active.text=Audio.Initialized?$"{Audio.Active} / {budget.sources} voices":"Waiting for playback";
-                peak.text=$"Peak {Audio.Peak}";
-                fill.style.width=Length.Percent(100f*Audio.Active/Math.Max(1,budget.sources));
-                fx.text=$"Live FX   {Audio.LiveEffects} / {budget.effects}";
-                issues.text=$"Dropped   {Audio.Dropped}         Stolen   {Audio.Stolen}";
+                var budget=SoundSmithAudio.Capacity;
+                active.text=SoundSmithAudio.Initialized?$"{SoundSmithAudio.Active} / {budget.sources} voices":"Waiting for playback";
+                peak.text=$"Peak {SoundSmithAudio.Peak}";
+                fill.style.width=Length.Percent(100f*SoundSmithAudio.Active/Math.Max(1,budget.sources));
+                fx.text=$"Live FX   {SoundSmithAudio.LiveEffects} / {budget.effects}";
+                issues.text=$"Dropped   {SoundSmithAudio.Dropped}         Stolen   {SoundSmithAudio.Stolen}         Waiting   {SoundSmithAudio.Waiting}";
             }
             UpdateStats();
             body.schedule.Execute(UpdateStats).Every(250);

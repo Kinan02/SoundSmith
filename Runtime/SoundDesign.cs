@@ -38,6 +38,12 @@ namespace Kinan.SoundSmith
             from=Mathf.Clamp((s.pitchMovement?s.pitchFrom:s.pitch)+variation,.1f,3);
             to=Mathf.Clamp(s.pitchTo+variation,.1f,3);
         }
+        // A constant rate, set from code.
+        internal PitchMotion(float rate)
+        {
+            from=to=Mathf.Clamp(rate,.1f,3);
+            time=0; path=PitchPath.OneWay; seed=0;
+        }
         // Random paths repeat after 256 moves, bounding seek work even for very late events.
         float Point(int n)
         {
@@ -80,6 +86,18 @@ namespace Kinan.SoundSmith
         {
             state^=state<<13; state^=state>>17; state^=state<<5;
             return state;
+        }
+        // Spread neighboring values across the whole range. Never returns zero, which would stall Next.
+        internal static uint Scramble(uint h)
+        {
+            unchecked
+            {
+                h+=0x9e3779b9u;
+                h=(h^(h>>16))*0x85ebca6bu;
+                h=(h^(h>>13))*0xc2b2ae35u;
+                h^=h>>16;
+            }
+            return h==0 ? 1 : h;
         }
         internal static float Range(ref uint seed,float amount) => ((Next(ref seed)>>8)*(2f/16777216)-1)*amount;
         internal static int Pick(Sound s,uint roll,AudioClip previous)

@@ -1,6 +1,6 @@
 # From first sound to a finished mix
 
-Moving from Kinan AudioKit? Read the [migration guide](Migration.md) first.
+Updating from an earlier version or from Kinan AudioKit? Read the [upgrade notes](Migration.md) first.
 
 ## Install once
 
@@ -13,6 +13,12 @@ Use Unity 6000.3 or later. In **Window → Package Management → Package Manage
 3. In Designer, click **A Original** for the source or **B Edited** for your changes. Both buttons start playback, even outside Play Mode. Type a volume of 0.6, then press Save. Your edits stay in a private draft until you save. Undo with Ctrl/Cmd + Z.
 4. Create an empty GameObject and add **Audio Emitter**. Assign the sound, turn Spatial off for a menu sound and enable Play On Enable. Enter Play Mode. A camera with a single enabled Audio Listener should hear the sound.
 5. For a button click, disable Play On Enable and attach the emitter's Play method to the button's On Click event. For music, set the sound's bus to Music, enable Loop and disable Spatial.
+
+![An Audio Emitter in the Inspector](media/Inspector.png)
+
+Every Sound field has a play button and an **Edit** button that opens Studio. Double-clicking a Sound in the Project window opens it too. Select an emitter to see its range in the Scene view. The small circle marks full volume, the large one the edge of the range.
+
+![Range circles around a selected emitter](media/Range.png)
 
 The **First Sound** example is available in Package Manager → Samples. Import it and follow the sample README to try an original glass chime.
 
@@ -124,13 +130,39 @@ Pitch also changes playback speed and duration. **Pitch ±** shifts both endpoin
 - Open **Layers** and add a recording. Try an impact with a quieter echo delayed by 0.15 seconds. Each layer has delay, pitch, volume and pan. The same layers overlay every variation. A mix over full scale is attenuated to protect peaks.
 - **Tone & room** offers Underwater, Cave, Radio, Telephone and Distant explosion. Each starts from neutral settings and switches to Live. Undo restores the previous tone.
 
+## Loops in your level
+
+Place as many torches, waterfalls and machines as the level needs. SoundSmith decides which of them get a voice.
+
+- A loop that is **out of range** waits without using a voice. It starts when the listener arrives.
+- **Max instances** sets how many copies of one looping Sound play at once. The nearest win and the others wait.
+- When the pool is full, one-shots replace other one-shots first. Loops give up voices only when they hold more than half of the gameplay share. The farthest goes first.
+- A waiting loop **resumes on its own**, at the point it would have reached. Give important loops a lower Priority number so they never have to.
+
+Monitor lists the loops that are waiting. This applies to emitters and to loops you start from a script. Stop a loop to end it for good.
+
+## Music and pause menus from a script
+
+```csharp
+SoundSmithAudio.PlayMusic(theme, fadeDuration: 2f);   // Call it in every scene. A track that is already playing continues.
+SoundSmithAudio.StopMusic(fadeDuration: 1f);
+
+SoundSmithAudio.PauseBus(AudioBus.Gameplay);          // Open the menu. UI and music go on.
+SoundSmithAudio.PauseBus(AudioBus.Gameplay, false);   // Close it. Sounds continue where they stopped.
+
+if (!SoundSmithAudio.IsPlaying(alarm)) SoundSmithAudio.Play(alarm);
+SoundSmithAudio.StopBus(AudioBus.Ambience, fadeDuration: 0.5f);
+```
+
+While a bus is paused, new one-shots on it are skipped. New loops and music begin when it resumes. Use `AudioBus.Master` for everything.
+
 ## Fades and loop regions
 
 Expand **Fades & loop region**. Enter a fade duration and click its curve to edit it. The horizontal axis runs from beginning to end, the vertical axis from silence to full volume. Fade in uses elapsed seconds. Natural fade out uses the last source seconds of a non-looping clip. A scripted fade-out uses the same curve with its own duration.
 
 Enable **Loop** and **Loop region**. Type In and Out times or set them from the waveform playhead. For a musical phrase from 12 to 16 seconds, both first and later passes stay in that range. Set Start inside it to adjust only the first pass. Pick matching edges near zero amplitude to avoid clicks. Every source must contain the selected range.
 
-**Save in Studio** after changing layers or regions. Studio renders a separate WAV for each variation under Assets/SoundSmith/Mixes. Your recordings stay intact. These files trade storage for a single voice per play. Keep them with the Sound when moving projects. Use **Rebuild mix** inside Layers after changing a source outside Studio. Check references before removing old files. Rendering supports mono/stereo and up to 32 million interleaved samples per source, with up to 16 million frames in a layered mix.
+**Save in Studio** after changing layers or regions. Studio renders a separate WAV for each variation under Assets/SoundSmith/Mixes. Your recordings stay intact. A result of 10 seconds or more loads like the recording it came from, so streamed music stays streamed. Shorter results are uncompressed. These files trade storage for a single voice per play. Keep them with the Sound when moving projects. Use **Rebuild mix** inside Layers after changing a source outside Studio. Saving again keeps older versions. Remove them with [Generated files](#clean-up-generated-files). Rendering supports mono/stereo and up to 32 million interleaved samples per source, with up to 16 million frames in a layered mix.
 
 ## Delete a sound
 
@@ -138,7 +170,7 @@ Click **Delete Sound** on a Library row or in Designer. Verify the asset path be
 
 ## Live or baked
 
-**Dry** skips tone processing. Use **Live** for changing parameters during play. EQ uses three peaking filters and two cuts. The room uses a short early reflection and four feedback lines. **Bake WAV** renders new 16-bit PCM files including the tail. Loops use a preroll and preserve length. Edit clean loops at zero crossings. Rebaking preserves old files so undo and existing references remain safe. Remove obsolete files only after checking references. Baked sounds retain original references for editing, so check build size and import settings.
+**Dry** skips tone processing. Use **Live** for changing parameters during play. EQ uses three peaking filters and two cuts. The room uses a short early reflection and four feedback lines. **Bake WAV** renders new 16-bit PCM files including the tail. Loops use a preroll and preserve length. Edit clean loops at zero crossings. Rebaking preserves old files so undo and existing references remain safe. Remove obsolete files with [Generated files](#clean-up-generated-files). Baked sounds retain original references for editing, so check build size and import settings.
 
 For imported compressed or streaming audio, the first preview imports a temporary copy and removes it after decoding. SoundSmith keeps one decoded source in a temporary local file and reads small blocks as you listen. Allow free disk space for long tracks. The editor clears the cache when you change sounds or close Studio. The first listen may take longer on large files. Surround audio is folded into stereo for Edited preview. Your game import settings stay unchanged. For WAV baking, use mono or stereo sources. Imported compressed files are decoded through a temporary copy. The offline render limit is 32 million interleaved samples per source. Avoid baking long music in the editor. Output is clamped, so large boosts can distort. Save Preset copies tone parameters, and Load Preset applies a copy. EQ and reverb happen before pitch in a bake and after source playback in Live, so pitch changes can sound different.
 
@@ -150,7 +182,7 @@ Start on Mobile Low for constrained phones, Mobile Balanced for typical devices 
 
 Choose a preset for each platform or choose Custom and save the sliders. **Use for both platforms** applies the custom values to both. Unity's current real-voice limit and headroom cap SoundSmith's pool. The editor previews the local limit. The player's limit can differ. The first segment is gameplay, followed by music and UI. Live effects share this pool. A voice can ring out after the source ends.
 
-Open **Monitor** during play. Dropped means capacity blocked a request. Throttled means cooldown or concurrency prevented it. Culled means outside the trigger range. Stolen means an existing request gave up a voice. If repeated hits dominate, reduce their Max instances or add a cooldown before raising the budget. Check DSP CPU and memory using Unity's Audio Profiler. Reinitialize at loading screens only.
+Open **Monitor** during play. Dropped means capacity blocked a request. Throttled means cooldown or concurrency prevented it. Culled means a one-shot outside its range. Stolen means an existing sound gave up its voice. Waiting loops are out of range or queued and return on their own. If repeated hits dominate, reduce their Max instances or add a cooldown before raising the budget. Check DSP CPU and memory using Unity's Audio Profiler. Reinitialize at loading screens only.
 
 ## Diagnose audio
 
@@ -161,6 +193,14 @@ Open **More → Monitor** during playback. Sound Inspector keeps the latest 128 
 **More → Diagnostics → Scan library** checks saved assets, prefab emitters and catalog references. Review missing variations, outdated mixes and repeated clips. File comparison detects byte-identical recordings even when renamed. It does not recognize re-encoded copies. The memory estimate assumes all imported samples are decoded as 32-bit floats. Use Unity Profiler to measure actual device usage. Android and PC suggestions are advisory. Review import changes by ear.
 
 In Play Mode, select a saved Sound and press **Run burst**. The test makes 10–2,000 requests in a temporary muted pool using your desktop profile. It reports accepted, stolen, dropped, throttled and invalid requests. Elapsed time measures the request loop only. Try a short effect with a cooldown, then compare the results with the cooldown removed. The test leaves active game voices and history alone.
+
+### Clean up generated files
+
+**More → Diagnostics → Generated files → Find unused files** checks every asset for references to the WAVs in Assets/SoundSmith/Mixes and Baked. **Move to trash** asks first and checks again. It only considers files that Studio named itself, so recordings you put in those folders stay. Save your scenes before you start. After cleaning up, Undo in Studio cannot return to an older mix or bake.
+
+### Read the Console
+
+SoundSmith explains setup mistakes once per object: a missing Sound, a Sound without recordings, a mix that was never rendered, a start time past the end or Multiplayer events while Multiplayer is off. Click the message to find the object. This works in the editor and in development builds. Turn it off with **Settings → Console warnings**.
 
 ## Settings and optional features
 
@@ -179,5 +219,10 @@ Online recognition is a separate opt-in. Set AUDD_API_TOKEN outside the project 
 - **Silent game** — Uncheck Disable Unity Audio, confirm one listener, inspect mixer gains and verify a valid clip. Check distance and source budget.
 - **Cannot preview** — Wait for the file to finish importing. For streaming sources, select an imported audio file. Choose Live to hear EQ and reverb. The editor transport uses an internal Unity API that may change. Test playback in Play Mode when unavailable.
 - **Loop survives a scene change** — Stop its handle or enable Stop On Disable on the emitter.
+- **Sound has a valid handle but is silent** — A loop can wait for the listener or for a free voice. Check `handle.IsWaiting` or the Waiting loops list in Monitor.
+- **Effects are missing in a Web build** — Browsers cannot run Live processing in Unity. Bake those Sounds.
+- **'Play' does not exist in the namespace 'MyGame.Audio'** — Use `SoundSmithAudio`, the current name of `Audio`.
+- **Cannot convert from 'Sound' to 'Kinan.SoundSmith.Sound'** — Your project has its own Sound class. Add `using SmithSound = Kinan.SoundSmith.Sound;` and declare the field as `SmithSound`.
+- **A generated clip stops after plugging in headphones** — Unity empties clips made with AudioClip.Create when the audio device changes. Create it again in `AudioSettings.OnAudioConfigurationChanged`. Imported recordings continue.
 - **Extra memory** — Reduce Live FX capacity, keep streaming music dry and profile imported clip formats. Voice count alone does not determine audio memory.
 - **Duplicate type errors** — Keep one install. Do not combine UPM with a traditional Assets copy.

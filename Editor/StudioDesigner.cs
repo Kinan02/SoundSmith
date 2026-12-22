@@ -113,7 +113,7 @@ namespace Kinan.SoundSmith.Editor
         void SyncPreview()
         {
             if(!cue) return;
-            if(Application.isPlaying && asset) Audio.RefreshSound(asset,cue);
+            if(Application.isPlaying && asset) SoundSmithAudio.RefreshSound(asset,cue);
             if(!playing) return;
             if(!Clip) Stop();
             else Audition.Configure(cue,original);
@@ -262,7 +262,7 @@ namespace Kinan.SoundSmith.Editor
             var spatial=Section("Spatial audio","Applies to positional playback. Distance is in world units.",false);
             var dist=Row(spatial);
             Knob(dist,"3D blend",cue.spatialBlend,0,1,1,v=>cue.spatialBlend=v,"0 is flat stereo. 1 uses full spatial attenuation.");
-            Knob(dist,"Range",cue.farDistance,.1f,500,35,v=>cue.farDistance=v,"Beyond this range new requests can be rejected.");
+            Knob(dist,"Range",cue.farDistance,.1f,500,35,v=>cue.farDistance=v,"One-shots beyond this range are skipped. Loops wait until the listener comes closer.");
             if(Advanced)
             {
                 Knob(dist,"Near",cue.nearDistance,.01f,50,1,v=>cue.nearDistance=v,"Full volume inside this distance.");

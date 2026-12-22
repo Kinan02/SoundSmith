@@ -174,7 +174,7 @@ namespace Kinan.SoundSmith.Editor
                 int dropped=-1;
                 void CheckDrops()
                 {
-                    int count=EditorApplication.isPlaying ? Audio.Dropped : 0;
+                    int count=EditorApplication.isPlaying ? SoundSmithAudio.Dropped : 0;
                     if(dropped==count) return;
                     dropped=count;
                     dot.style.display=count>0?DisplayStyle.Flex:DisplayStyle.None;

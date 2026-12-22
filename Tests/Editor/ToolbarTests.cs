@@ -81,7 +81,7 @@ namespace Kinan.SoundSmith.Editor.Tests
 
         [Test] public void QuickPanelSwitchesContentWithoutStartingThePool()
         {
-            bool before=Audio.Initialized;
+            bool before=SoundSmithAudio.Initialized;
             var edit=new QuickPanel(false);
             var live=new QuickPanel(true);
             try
@@ -92,7 +92,7 @@ namespace Kinan.SoundSmith.Editor.Tests
                 Assert.IsTrue(monitor.Query<Button>().ToList().Any(b=>b.text=="Monitor"));
                 Assert.IsFalse(monitor.Query<Button>().ToList().Any(b=>b.text.Contains("Create New Sound")));
                 Assert.IsTrue(monitor.Query<Label>().ToList().Any(l=>l.text.Contains("Dropped")));
-                Assert.AreEqual(before,Audio.Initialized);
+                Assert.AreEqual(before,SoundSmithAudio.Initialized);
             }
             finally {edit.OnClose();live.OnClose();}
         }

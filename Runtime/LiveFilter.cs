@@ -9,7 +9,19 @@ namespace Kinan.SoundSmith
         Tone pending;
         int version, generation, applied, current;
         volatile bool active;
-        internal void Prepare(int rate) => processor = new ToneProcessor(rate);
+        // Web builds never call OnAudioFilterRead. Sounds play dry there.
+        internal static bool Supported =
+#if UNITY_WEBGL && !UNITY_EDITOR
+            false;
+#else
+            true;
+#endif
+        // Also called when the output sample rate changes. Publish again to resume processing.
+        internal void Prepare(int rate)
+        {
+            active=false;
+            processor=new ToneProcessor(rate);
+        }
         internal void Publish(Tone settings, bool reset)
         {
             Interlocked.Increment(ref version);

@@ -175,6 +175,7 @@ namespace Kinan.SoundSmith.Editor
             results.Add(report); scan.Add(results);
             Btn(row,"Scan library",()=>{report.text=auditReport=AudioAudit.Scan(mobileReview,compareFiles);},primary:true);
             Btn(row,"Copy report",()=>EditorGUIUtility.systemCopyBuffer=auditReport);
+            GeneratedFilesPanel();
             var stress=Card(page,"Stress test","Run a muted burst in Play Mode. A temporary pool uses the desktop profile without touching the game pool. This measures request handling, not device DSP load.");
             if(!selectedTestSound) testSound=asset;
             Asset(stress,"Saved sound",testSound,s=>{testSound=s;selectedTestSound=true;});
@@ -204,7 +205,7 @@ namespace Kinan.SoundSmith.Editor
                     pool.Dropped+pool.Stolen>0?"Check priorities, bake effects or space out simultaneous plays.":
                     "All requests fit the current profile.";
                 return $"{count} requests in {timer.Elapsed.TotalMilliseconds:F2} ms   /   {accepted} accepted   /   peak {pool.Peak} of {budget.sources}\n"+
-                    $"{pool.Stolen} stolen   /   {pool.Dropped} dropped   /   {pool.Throttled} throttled   /   {count-accepted-pool.Dropped-pool.Throttled} invalid\n"+hint;
+                    $"{pool.Stolen} stolen   /   {pool.Dropped} dropped   /   {pool.Throttled} throttled   /   {pool.Waiting} waiting   /   {count-accepted-pool.Dropped-pool.Throttled} invalid\n"+hint;
             }
             finally { pool.StopAll(); root.SetActive(false); Destroy(root); }
         }

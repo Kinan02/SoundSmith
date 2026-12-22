@@ -1,0 +1,56 @@
+name: Unity tests
+# Compiles the package and runs its suites in Unity. Needs the repository secrets UNITY_LICENSE,
+# UNITY_EMAIL and UNITY_PASSWORD (see CONTRIBUTING.md). Without them the test job is skipped.
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  license:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Add the UNITY_LICENSE secret to run the Unity tests."
+          fi
+  test:
+    needs: license
+    if: needs.license.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [editmode, playmode]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: package
+      - run: python3 package/Tools~/testproject.py project
+      - uses: actions/cache@v4
+        with:
+          path: project/Library
+          key: library-${{ matrix.mode }}-${{ hashFiles('package/package.json') }}
+          restore-keys: library-${{ matrix.mode }}-
+      - uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: project
+          unityVersion: 6000.3.10f1
+          testMode: ${{ matrix.mode }}
+          artifactsPath: results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.mode }}
+          path: results

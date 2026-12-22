@@ -2,16 +2,31 @@
 
 <p align="center">
   <img alt="Unity 6000.3" src="https://img.shields.io/badge/Unity-6000.3-333c4b?style=flat-square">
-  <a href="https://github.com/Kinan02/SoundSmith/releases/tag/v0.3.0"><img alt="Release v0.3.0" src="https://img.shields.io/badge/release-v0.3.0-ffba54?style=flat-square"></a>
+  <a href="https://github.com/Kinan02/SoundSmith/releases/tag/v0.3.1"><img alt="Release v0.3.1" src="https://img.shields.io/badge/release-v0.3.1-ffba54?style=flat-square"></a>
   <img alt="MIT" src="https://img.shields.io/badge/license-MIT-60dac3?style=flat-square">
   <img alt="UPM and Assets packages" src="https://img.shields.io/badge/install-UPM%20%7C%20Assets-a897fb?style=flat-square">
 </p>
 
-<p align="center"><a href="#new-in-v030">What’s new</a> · <a href="#install">Install</a> · <a href="Documentation~/Guide.md">Illustrated guide</a> · <a href="AI_HANDOFF.md">API &amp; AI handoff</a> · <a href="#measurements">Benchmarks</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="#new-in-v031">What’s new</a> · <a href="#install">Install</a> · <a href="Documentation~/Guide.md">Illustrated guide</a> · <a href="AI_HANDOFF.md">API &amp; AI handoff</a> · <a href="#measurements">Benchmarks</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 **Drag a WAV or MP3 onto the Unity toolbar, shape it while it plays, and use it in your game with one line of C# or an Audio Emitter.** SoundSmith is an open-source audio manager for small and medium-sized Unity games on mobile and PC.
 
-## New in v0.3.0
+## New in v0.3.1
+
+**Loops you can rely on.** A campfire that starts out of range now begins when the player walks up. A loop that loses its voice in a firefight keeps its place and comes back. When many emitters compete, the nearest ones play.
+
+![An Audio Emitter with play and edit buttons beside its Sound](Documentation~/media/Inspector.png)
+
+| | |
+|---|---|
+| **In the Inspector** | Play or edit any Sound field in place, double-click a Sound to open Studio and see an emitter's range in the Scene view. |
+| **In code** | `StopMusic`, `IsPlaying`, `StopBus` and `PauseBus` for pause menus. `PlayMusic` keeps a track that is already playing. |
+| **When something is wrong** | The Console explains a missing Sound, an empty Sound or an unrendered mix instead of staying silent. |
+| **On disk** | Long loop regions and bakes load like their source recording. Diagnostics finds rendered files you no longer use. |
+
+`Audio` is now called `SoundSmithAudio`, so it no longer clashes with namespaces such as `MyGame.Audio`. Existing scripts keep compiling with a reminder. [Upgrade notes](Documentation~/Migration.md#from-030-to-031) · [Full changelog](CHANGELOG.md)
+
+## Unity toolbar and sound design
 
 ![The SoundSmith button beside Unity’s Play controls](Documentation~/media/Toolbar.png)
 
@@ -49,18 +64,18 @@ Use Unity 6000.3 or later with Unity Audio enabled. Choose one installation meth
 **Package Manager** → **+** → **Install package from git URL**
 
 ```text
-https://github.com/Kinan02/SoundSmith.git#v0.3.0
+https://github.com/Kinan02/SoundSmith.git#v0.3.1
 ```
 
 | Download | In Unity |
 |---|---|
-| [UPM tarball](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.0/com.kinanalesh.soundsmith-0.3.0.tgz) | Package Manager → + → Install package from tarball |
-| [Unity asset package](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.0/SoundSmith-0.3.0.unitypackage) | Double-click the file and import under Assets/SoundSmith |
-| [Source archive](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.0/SoundSmith-0.3.0-source.zip) | Extract the ZIP, then choose Install package from disk and select package.json |
+| [UPM tarball](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.1/com.kinanalesh.soundsmith-0.3.1.tgz) | Package Manager → + → Install package from tarball |
+| [Unity asset package](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.1/SoundSmith-0.3.1.unitypackage) | Double-click the file and import under Assets/SoundSmith |
+| [Source archive](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.1/SoundSmith-0.3.1-source.zip) | Extract the ZIP, then choose Install package from disk and select package.json |
 
-[Release notes and checksums](https://github.com/Kinan02/SoundSmith/releases/tag/v0.3.0) · [Upgrading from Kinan AudioKit](Documentation~/Migration.md)
+[Release notes and checksums](https://github.com/Kinan02/SoundSmith/releases/tag/v0.3.1) · [Upgrading](Documentation~/Migration.md)
 
-Open **Window → SoundSmith → SoundSmith Studio**. Skip setup or choose a starting profile. The optional First Sound sample includes an original chime. Use Package Manager → Samples to import it in UPM installations.
+Open **Window → SoundSmith → SoundSmith Studio**. Skip setup or choose a starting profile for each platform. The optional First Sound sample includes an original chime. Use Package Manager → Samples to import it in UPM installations.
 
 ## Your first sound
 
@@ -75,11 +90,13 @@ using UnityEngine;
 public sealed class PickupSound : MonoBehaviour
 {
     [SerializeField] Sound pickup;
-    public void Collect() => Audio.PlayAt(pickup, transform.position);
+    public void Collect() => SoundSmithAudio.PlayAt(pickup, transform.position);
 }
 ```
 
-If you use assembly definitions, add a reference to `Kinan.SoundSmith`. For UI, use `Audio.Play(pickup)`. For music, try `Audio.PlayMusic(theme, fadeDuration: 2f)`.
+If you use assembly definitions, add a reference to `Kinan.SoundSmith`. For UI, use `SoundSmithAudio.Play(pickup)`. For music, try `SoundSmithAudio.PlayMusic(theme, fadeDuration: 2f)`. For a pause menu, use `SoundSmithAudio.PauseBus(AudioBus.Gameplay)`.
+
+If your project already has its own `Sound` class, add `using SmithSound = Kinan.SoundSmith.Sound;` and declare fields as `SmithSound`.
 
 ## SoundSmith Studio
 
@@ -117,7 +134,7 @@ Open **More → Monitor** and check the Sound Inspector for the last 128 playbac
 
 ![SoundSmith Diagnostics with a library scan, platform import review and muted stress test](Documentation~/media/Diagnostics.png)
 
-**More → Diagnostics** checks saved assets for missing references and identical recordings. It estimates decoded memory and suggests Android or PC import settings. In Play Mode, run up to 2,000 muted requests in an isolated pool. The report measures how the pool handles requests. Use Unity Profiler to measure device audio costs. [Read the diagnostics guide](Documentation~/Guide.md#diagnose-audio).
+**More → Diagnostics** checks saved assets for missing references and identical recordings, and finds rendered WAVs that nothing uses. It estimates decoded memory and suggests Android or PC import settings. In Play Mode, run up to 2,000 muted requests in an isolated pool. The report measures how the pool handles requests. Use Unity Profiler to measure device audio costs. [Read the diagnostics guide](Documentation~/Guide.md#diagnose-audio).
 
 ## Performance profiles
 
@@ -133,20 +150,25 @@ Pick platform defaults or use **Custom**. Unity's real-voice limit and your chos
 
 ## Measurements
 
-Unity 6000.3.10f1, Windows x64, AMD Ryzen 5 1600, 100 warmup pairs followed by 10,000 sequential dry Play/Stop pairs with an already loaded clip. Single observed runs, with managed allocation measured on the calling thread only.
+Unity 6000.3.10f1, Windows x64, 100 warmup pairs followed by 10,000 sequential dry Play/Stop pairs with an already loaded clip. Single observed runs on different computers, so compare rows with care. Managed allocation is measured on the calling thread only.
 
-| Environment | Pool | Elapsed | Managed bytes |
-|---|---:|---:|---:|
-| 0.3.0 Play Mode test | 6 | 90.024 ms | 0 |
-| 0.2.0 Windows Mono player | 32 | 52.2754 ms | 0 |
+| Environment | Processor | Pool | Elapsed | Managed bytes |
+|---|---|---:|---:|---:|
+| 0.3.1 Play Mode test | Ryzen 5 5600H | 6 | 63.692 ms | 0 |
+| 0.3.1 Windows Mono player | Ryzen 5 5600H | 6 | 52.048 ms | 0 |
+| 0.3.0 Play Mode test | Ryzen 5 1600 | 6 | 90.024 ms | 0 |
+| 0.2.0 Windows Mono player | Ryzen 5 1600 | 32 | 52.2754 ms | 0 |
+
+The game sessions in `GameStressTests` go further. A player walks between 48 looping torches while enemies spawn and die, guns fire, music changes, the pause menu opens, the player respawns and the audio device resets. Each 20-second session checks the whole pool every frame, on phone and desktop budgets. Play requests allocated 0 bytes in all of them.
 
 This measures request handling. It does not measure concurrent DSP, total audio memory or phone performance. Reproduce the Editor test with `PlaybackTests.WarmingAndPlaybackBenchmark`. Profile real scenes before choosing budgets.
 
 | Target | Verification |
 |---|---|
-| Unity Editor on Windows | 34 Edit Mode tests and 16 Play Mode tests passed on Unity 6000.3.10f1. Verified toolbar, drag events, preview transport and WAV baking |
-| Windows x64 | Version 0.2.0 Mono player built and ran with audio output and a measured reverb tail |
-| Android and iOS | Profile presets included. Device verification pending |
+| Unity Editor on Windows | 41 Edit Mode tests and 39 Play Mode tests passed on Unity 6000.3.10f1 |
+| Windows x64 | 37 tests passed in a built Mono player, including three game sessions and an audio device reset |
+| Android and iOS | Profile presets included. Android scripts compile. Device verification pending |
+| WebGL | Untested. Live effects are unavailable there, so those sounds play dry. Bake them instead |
 | macOS, Linux, Dedicated Server | Untested. Server builds skip pool initialization |
 
 ## Optional modules

@@ -62,8 +62,8 @@ namespace Kinan.SoundSmith.Editor
             Btn(row,"Save budget",()=>{Config(()=>{config.custom=custom.Limit(256); config.headroom=headroom;}); Build();},primary:true);
             Btn(row,"Use for both platforms",()=>{Config(()=>{config.custom=custom.Limit(256);config.mobile=config.desktop=QualityTier.Custom;config.headroom=headroom;}); Build();});
             var rules=Card(page,"Overload behavior");
-            Check(rules,"Voice stealing",config.steal,x=>Config(()=>config.steal=x),"Replace a lower priority voice or the oldest equal priority voice.");
-            Check(rules,"Distance culling",config.cullDistant,x=>Config(()=>config.cullDistant=x),"Ignore triggers beyond the sound range.");
+            Check(rules,"Voice stealing",config.steal,x=>Config(()=>config.steal=x),"Replace a lower priority voice or the oldest one-shot of equal priority. Loops resume when a voice is free.");
+            Check(rules,"Distance culling",config.cullDistant,x=>Config(()=>config.cullDistant=x),"Skip one-shots beyond their range. Loops wait there and start when the listener arrives.");
             Check(rules,"Dry fallback",config.dryFallback,x=>Config(()=>config.dryFallback=x),"Use ordinary playback if no live effect voice is available.");
         }
         void Mixer()
@@ -73,8 +73,8 @@ namespace Kinan.SoundSmith.Editor
             var strip=Row(panel);
             void Channel(AudioBus bus,float value,Action<float> apply)
             {
-                var d=new Dial(bus.ToString(),Application.isPlaying?Audio.GetVolume(bus):value,0,1,1,x=>{
-                    if(Application.isPlaying) Audio.SetVolume(bus,x);
+                var d=new Dial(bus.ToString(),Application.isPlaying?SoundSmithAudio.GetVolume(bus):value,0,1,1,x=>{
+                    if(Application.isPlaying) SoundSmithAudio.SetVolume(bus,x);
                     else { Undo.RecordObject(config,"Mixer volume"); apply(x); EditorUtility.SetDirty(config); }
                 },bus==AudioBus.Master?Dial.Gold:Dial.Mint);
                 d.tooltip=Tips?"Double-click for unity gain. Play Mode adjustments are temporary.":"";
@@ -106,20 +106,25 @@ namespace Kinan.SoundSmith.Editor
             Btn(card,"Open diagnostics",()=>Go("Diagnostics"),"Scan the library or run a stress test.");
             InspectorPanel();
             var names=Text(Card(page,"Active sounds"),"");
+            var waiting=Text(Card(page,"Waiting loops","Out of range or queued for a voice. They resume on their own."),"");
             page.schedule.Execute(()=>{
-                if(!Audio.Initialized) {stats.text="Enter Play Mode and play a sound to begin."; detail.text=hint.text=names.text=""; meter.Clear();return;}
-                var b=Audio.Capacity;
-                stats.text=$"{Audio.Active} / {b.sources} active       {Audio.LiveEffects} / {b.effects} live FX       Peak {Audio.Peak}";
-                meter.Clear(); Meter(meter,b.sources,Audio.Active);
-                detail.text=$"Stolen {Audio.Stolen}     Dropped {Audio.Dropped}     Culled {Audio.Culled}     Throttled {Audio.Throttled}";
-                hint.text=Audio.Dropped>0?"Requests were dropped. Check reservations, available FX and priorities.":
-                    Audio.Stolen>0?"Voices were stolen. Protect important sounds with lower priority numbers.":
-                    Audio.Throttled>0?"Check cooldowns and instance limits before increasing capacity.":
-                    Audio.LiveEffects>0 && Audio.LiveEffects==b.effects?"All live FX slots are busy. Bake frequently used effects.":
-                    Audio.Peak<b.sources/3?"If peak stays low during heavy gameplay, try a smaller profile.":"Within the configured budget.";
+                if(!SoundSmithAudio.Initialized) {stats.text="Enter Play Mode and play a sound to begin."; detail.text=hint.text=names.text=waiting.text=""; meter.Clear();return;}
+                var b=SoundSmithAudio.Capacity;
+                stats.text=$"{SoundSmithAudio.Active} / {b.sources} active       {SoundSmithAudio.LiveEffects} / {b.effects} live FX       Peak {SoundSmithAudio.Peak}";
+                meter.Clear(); Meter(meter,b.sources,SoundSmithAudio.Active);
+                detail.text=$"Stolen {SoundSmithAudio.Stolen}     Dropped {SoundSmithAudio.Dropped}     Culled {SoundSmithAudio.Culled}     Throttled {SoundSmithAudio.Throttled}     Waiting loops {SoundSmithAudio.Waiting}";
+                hint.text=SoundSmithAudio.Dropped>0?"Requests were dropped. Check reservations, available FX and priorities.":
+                    SoundSmithAudio.Stolen>0?"Voices were stolen. Protect important sounds with lower priority numbers.":
+                    SoundSmithAudio.Throttled>0?"Check cooldowns and instance limits before increasing capacity.":
+                    SoundSmithAudio.LiveEffects>0 && SoundSmithAudio.LiveEffects==b.effects?"All live FX slots are busy. Bake frequently used effects.":
+                    SoundSmithAudio.Peak<b.sources/3?"If peak stays low during heavy gameplay, try a smaller profile.":"Within the configured budget.";
                 var text=new System.Text.StringBuilder();
-                for(int i=0;i<b.sources;i++) { var name=Audio.VoiceName(i); if(name!=null) text.AppendLine((i+1)+"     "+name); }
+                for(int i=0;i<b.sources;i++) { var name=SoundSmithAudio.VoiceName(i); if(name!=null) text.AppendLine((i+1)+"     "+name); }
                 names.text=text.ToString();
+                text.Clear();
+                for(int i=0;i<Math.Min(SoundSmithAudio.Waiting,24);i++) text.AppendLine(SoundSmithAudio.WaitingName(i));
+                if(SoundSmithAudio.Waiting>24) text.AppendLine($"and {SoundSmithAudio.Waiting-24} more");
+                waiting.text=text.Length==0?"None":text.ToString();
             }).Every(250);
         }
         void Multiplayer()
@@ -132,7 +137,7 @@ namespace Kinan.SoundSmith.Editor
                 var asset=CreateInstance<SoundCatalog>();
                 AssetDatabase.CreateAsset(asset,AssetDatabase.GenerateUniqueAssetPath(path)); Selection.activeObject=asset;
             },primary:true);
-            Card(page,"Send with your game transport","Include a unique event ID, shared variation seed and synchronized start time. Call Audio.PlayEvent on each intended recipient. Predicted and confirmed events must share one event ID.");
+            Card(page,"Send with your game transport","Include a unique event ID, shared variation seed and synchronized start time. Call SoundSmithAudio.PlayEvent on each intended recipient. Predicted and confirmed events must share one event ID.");
             Card(page,"Timing","Late one-shots skip elapsed samples. Loops wrap at clip length. Each client owns its own pool and listener. Dedicated servers skip playback.");
         }
     }

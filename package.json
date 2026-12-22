@@ -1,6 +1,6 @@
 {
   "name": "com.kinanalesh.soundsmith",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "displayName": "SoundSmith",
   "description": "Preview and shape sounds from the Unity toolbar, play them through a bounded voice pool, and diagnose playback issues in the editor.",
   "unity": "6000.3",
@@ -8,6 +8,9 @@
     "name": "Kinan Alesh"
   },
   "license": "MIT",
+  "documentationUrl": "https://github.com/Kinan02/SoundSmith/blob/main/Documentation~/Guide.md",
+  "changelogUrl": "https://github.com/Kinan02/SoundSmith/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/Kinan02/SoundSmith/blob/main/LICENSE.md",
   "keywords": [
     "audio",
     "mixer",

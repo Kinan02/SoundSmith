@@ -10,12 +10,19 @@ namespace Kinan.SoundSmith
         public bool playOnEnable = true, spatial = true, stopOnDisable = true;
         [Min(0)] public float fadeOut;
         VoiceHandle current;
+        /// <summary>True while the latest sound plays, is paused or waits for the listener to come into range.</summary>
+        public bool IsPlaying => current.IsValid;
         void OnEnable() { if (playOnEnable) Play(); }
         void OnDisable() { if (stopOnDisable) Stop(); }
         public void Play()
         {
-            if (sound && sound.loop) current.Stop();
-            current = spatial ? Audio.PlayFollowing(sound,transform) : Audio.Play(sound);
+            if (!sound)
+            {
+                PlaybackWarnings.Once(this,"emitter","has an Audio Emitter without a Sound. Assign one in the Inspector.");
+                return;
+            }
+            if (sound.loop) current.Stop();
+            current = spatial ? SoundSmithAudio.PlayFollowing(sound,transform) : SoundSmithAudio.Play(sound);
         }
         public void Stop() => current.FadeOut(fadeOut);
     }

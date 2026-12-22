@@ -52,6 +52,8 @@ namespace Kinan.SoundSmith
         [Range(0,64)] public int headroom;
         public bool multiplayer;
         public bool steal = true, cullDistant = true, dryFallback = true;
+        [Tooltip("Explain setup mistakes in the Console, in the editor and development builds.")]
+        public bool warnings = true;
         public AudioMixerGroup gameplayOutput, uiOutput, musicOutput, ambienceOutput;
         [Range(0,1)] public float master = 1, gameplay = 1, ui = 1, music = 1, ambience = 1;
 

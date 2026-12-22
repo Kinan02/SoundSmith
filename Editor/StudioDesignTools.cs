@@ -9,7 +9,7 @@ namespace Kinan.SoundSmith.Editor
 {
     public sealed partial class SoundSmithStudio
     {
-        uint previewSeed=0x9E3779B9;
+        uint previewSeed=SoundDesign.Scramble(unchecked((uint)DateTime.UtcNow.Ticks));
         int remaining;
         void NextTake()
         {

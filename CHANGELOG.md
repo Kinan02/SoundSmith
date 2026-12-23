@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 · 2026-12-24 · Projects with their own Sound type
+
+### Fixes
+
+- Library, Where it plays and Diagnostics find every Sound in projects that have a class or enum named Sound. They were empty before.
+
 ## 0.4.0 · 2026-12-23 · Sounds on objects
 
 ### Sounds on objects

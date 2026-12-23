@@ -169,7 +169,8 @@ namespace Kinan.SoundSmith.Editor
             Btn(tools,"+  New Sound",()=>NewSound(null),"Create an empty Sound.",true);
             var search=new TextField("Search sounds"){value=query};
             page.Add(search);
-            var sounds=AssetDatabase.FindAssets("t:Sound",new[]{"Assets"})
+            // The full name, because a game may have a Sound type of its own and Unity would look for that one.
+            var sounds=AssetDatabase.FindAssets("t:"+typeof(Sound).FullName,new[]{"Assets"})
                 .Select(id=>AssetDatabase.LoadAssetAtPath<Sound>(AssetDatabase.GUIDToAssetPath(id)))
                 .Where(s=>s).OrderBy(s=>s.name).ToArray();
             var empty=Text(page,"");

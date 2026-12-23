@@ -2,7 +2,7 @@
 
 <p align="center">
   <img alt="Unity 6000.3" src="https://img.shields.io/badge/Unity-6000.3-333c4b?style=flat-square">
-  <a href="https://github.com/Kinan02/SoundSmith/releases/tag/v0.4.0"><img alt="Release v0.4.0" src="https://img.shields.io/badge/release-v0.4.0-ffba54?style=flat-square"></a>
+  <a href="https://github.com/Kinan02/SoundSmith/releases/tag/v0.4.1"><img alt="Release v0.4.1" src="https://img.shields.io/badge/release-v0.4.1-ffba54?style=flat-square"></a>
   <img alt="MIT" src="https://img.shields.io/badge/license-MIT-60dac3?style=flat-square">
   <img alt="UPM and Assets packages" src="https://img.shields.io/badge/install-UPM%20%7C%20Assets-a897fb?style=flat-square">
 </p>
@@ -26,6 +26,8 @@
 | **Cut** | Drag two handles on the waveform to play only a part. No baking, and your recording stays unchanged. |
 
 [Put sounds on objects](Documentation~/Guide.md#put-sounds-on-objects) · [Cut a recording](Documentation~/Guide.md#play-only-a-part-of-a-recording) · [Upgrade notes](Documentation~/Migration.md#from-031-to-040) · [Full changelog](CHANGELOG.md)
+
+Version 0.4.1 fixes an empty Library in projects that have a class or enum of their own named `Sound`.
 
 Since 0.3.1, loops that start out of range or lose their voice come back on their own, and `SoundSmithAudio` offers `StopMusic`, `IsPlaying`, `StopBus` and `PauseBus`.
 
@@ -67,16 +69,16 @@ Use Unity 6000.3 or later with Unity Audio enabled. Choose one installation meth
 **Package Manager** → **+** → **Install package from git URL**
 
 ```text
-https://github.com/Kinan02/SoundSmith.git#v0.4.0
+https://github.com/Kinan02/SoundSmith.git#v0.4.1
 ```
 
 | Download | In Unity |
 |---|---|
-| [UPM tarball](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.0/com.kinanalesh.soundsmith-0.4.0.tgz) | Package Manager → + → Install package from tarball |
-| [Unity asset package](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.0/SoundSmith-0.4.0.unitypackage) | Double-click the file and import under Assets/SoundSmith |
-| [Source archive](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.0/SoundSmith-0.4.0-source.zip) | Extract the ZIP, then choose Install package from disk and select package.json |
+| [UPM tarball](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.1/com.kinanalesh.soundsmith-0.4.1.tgz) | Package Manager → + → Install package from tarball |
+| [Unity asset package](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.1/SoundSmith-0.4.1.unitypackage) | Double-click the file and import under Assets/SoundSmith |
+| [Source archive](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.1/SoundSmith-0.4.1-source.zip) | Extract the ZIP, then choose Install package from disk and select package.json |
 
-[Release notes and checksums](https://github.com/Kinan02/SoundSmith/releases/tag/v0.4.0) · [Upgrading](Documentation~/Migration.md)
+[Release notes and checksums](https://github.com/Kinan02/SoundSmith/releases/tag/v0.4.1) · [Upgrading](Documentation~/Migration.md)
 
 Open **Window → SoundSmith → SoundSmith Studio**. Skip setup or choose a starting profile for each platform. The optional First Sound sample includes an original chime. Use Package Manager → Samples to import it in UPM installations.
 
@@ -184,8 +186,8 @@ The Play/Stop table measures request handling. It does not measure concurrent DS
 
 | Target | Verification |
 |---|---|
-| Unity Editor on Windows | 50 Edit Mode tests and 49 Play Mode tests passed on Unity 6000.3.10f1 |
-| Windows x64 | 47 tests passed in a built Mono player, including three game sessions and an audio device reset |
+| Unity Editor on Windows | Version 0.4.0: 50 Edit Mode tests and 49 Play Mode tests passed on Unity 6000.3.10f1. Version 0.4.1 changes three editor searches and was checked in one game project, without rerunning the tests |
+| Windows x64 | Version 0.4.0: 47 tests passed in a built Mono player, including three game sessions and an audio device reset |
 | Android | Version 0.3.1 passed all runtime tests on one phone, including Bluetooth and app switching. The additions in 0.4.0 compile for Android and still need a device run |
 | iOS | Profile presets included. Device verification pending |
 | WebGL | Untested. Live effects are unavailable there, so those sounds play dry. Bake them instead |

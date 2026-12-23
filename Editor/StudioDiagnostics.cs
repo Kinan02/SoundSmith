@@ -64,7 +64,7 @@ namespace Kinan.SoundSmith.Editor
             long bytes=0;
             int sounds=0;
             string[] Find(string type)=>AssetDatabase.FindAssets("t:"+type,new[]{"Assets"});
-            foreach(var guid in Find("Sound"))
+            foreach(var guid in Find(typeof(Sound).FullName))
             {
                 var sound=AssetDatabase.LoadAssetAtPath<Sound>(AssetDatabase.GUIDToAssetPath(guid));
                 if(sound) { Inspect(sound,issues); sounds++; }

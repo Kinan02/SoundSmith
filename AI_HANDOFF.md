@@ -1,4 +1,4 @@
-# SoundSmith 0.4.0 · integration handoff
+# SoundSmith 0.4.1 · integration handoff
 
 For Unity 6000.3+, namespace and runtime assembly `Kinan.SoundSmith`. This is a standalone package. No networking, middleware, API credentials, review steps or custom scripting symbols are required to play sounds.
 
@@ -27,6 +27,10 @@ public sealed class ExampleSound : MonoBehaviour
     void OnDisable() => motor.FadeOut(.2f);
 }
 ```
+
+## Changes in 0.4.1
+
+- Studio finds Sounds in projects that define their own global `Sound` type. When you search from editor code, use the full name as well: `AssetDatabase.FindAssets("t:Kinan.SoundSmith.Sound")`. No runtime changes.
 
 ## Changes in 0.4.0
 

@@ -57,7 +57,7 @@ namespace Kinan.SoundSmith.Editor
         static IEnumerable<Use> Read()
         {
             var sounds=new Dictionary<string,string>();
-            foreach(string guid in AssetDatabase.FindAssets("t:Sound")) sounds[AssetDatabase.GUIDToAssetPath(guid)]=guid;
+            foreach(string guid in AssetDatabase.FindAssets("t:"+typeof(Sound).FullName)) sounds[AssetDatabase.GUIDToAssetPath(guid)]=guid;
             var result=new List<Use>();
             var open=new HashSet<string>();
             // Scene edits are frequent and only need the open scenes. Files are read again when files change.

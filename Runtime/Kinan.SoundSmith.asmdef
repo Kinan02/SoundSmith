@@ -2,5 +2,17 @@
   "name": "Kinan.SoundSmith",
   "rootNamespace": "Kinan.SoundSmith",
   "references": [],
-  "includePlatforms": []
+  "includePlatforms": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.physics",
+      "expression": "",
+      "define": "SOUNDSMITH_PHYSICS"
+    },
+    {
+      "name": "com.unity.modules.physics2d",
+      "expression": "",
+      "define": "SOUNDSMITH_PHYSICS_2D"
+    }
+  ]
 }

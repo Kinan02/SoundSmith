@@ -35,10 +35,10 @@ namespace Kinan.SoundSmith.Tests
             var g=Keep(new GameObject("camera")); g.transform.position=at; g.AddComponent<AudioListener>();
             return g;
         }
-        AudioEmitter Emit(Sound sound,Vector3 at,float fade)
+        AudioEmitter Emit(Sound sound,Vector3 at,float fade,EmitterVoice voice=EmitterVoice.Shared)
         {
             var g=Keep(new GameObject(sound.name)); g.SetActive(false); g.transform.position=at;
-            var e=g.AddComponent<AudioEmitter>(); e.sound=sound; e.fadeOut=fade;
+            var e=g.AddComponent<AudioEmitter>(); e.sound=sound; e.fadeOut=fade; e.voice=voice;
             g.SetActive(true);
             return e;
         }
@@ -71,8 +71,10 @@ namespace Kinan.SoundSmith.Tests
             var gun=Make("gun",false,AudioBus.Gameplay,128); gun.maxInstances=16; gun.volumeVariation=.1f;
             var blast=Make("blast",false,AudioBus.Gameplay,90);
             blast.processing=Processing.Live; blast.tone.mix=.4f; blast.tone.decay=.8f; blast.fadeOut=.1f;
+            gun.startSeconds=.02f; gun.endSeconds=.3f;
+            var roar=Make("motor",true,AudioBus.Gameplay,128); var car=Emit(roar,Vector3.zero,.1f,EmitterVoice.Own);
             var click=Make("click",false,AudioBus.UI,40);
-            var line=Make("line",false,AudioBus.Gameplay,30); line.fadeIn=.05f;
+            var line=Make("line",false,AudioBus.Gameplay,30); line.playAs=PlayAs.TwoD; line.fadeIn=.05f;
             var catalog=Keep(ScriptableObject.CreateInstance<SoundCatalog>());
             catalog.entries=new[]{new SoundCatalog.Entry{id=1,sound=gun},new SoundCatalog.Entry{id=2,sound=blast}};
 
@@ -108,7 +110,7 @@ namespace Kinan.SoundSmith.Tests
             }
             Vector3 Here() => player ? player.transform.position : Vector3.zero;
             Func<VoiceHandle> playStep=()=>SoundSmithAudio.PlayAt(step,Here()), playClick=()=>SoundSmithAudio.Play(click),
-                playLine=()=>SoundSmithAudio.PlayDelayed(line,.15);
+                playLine=()=>SoundSmithAudio.PlayAt(line,Vector3.one*5000);
             Vector3 aim=default; Transform near=null; SoundEvent message=default; double network=0;
             Func<VoiceHandle> playGun=()=>SoundSmithAudio.PlayAt(gun,aim), playBlast=()=>SoundSmithAudio.PlayFollowing(blast,near),
                 playEvent=()=>SoundSmithAudio.PlayEvent(catalog,message,network);
@@ -213,8 +215,10 @@ namespace Kinan.SoundSmith.Tests
                     for(int i=0;i<=10;i++) SoundSmithAudio.SetVolume(AudioBus.Master,i*.1f);
                 }
 
+                car.transform.position=Here()+Vector3.forward*3; car.SetPitch(1+Mathf.Sin(time*40)*.4f);
                 yield return null;
                 frames++;
+                Assert.IsTrue(car.IsPlaying && (menu || car.source.isPlaying || SoundSmithAudio.IsBusPaused(AudioBus.Gameplay)),"The car lost its engine.");
                 Assert.IsNull(pool.Inconsistency());
                 Assert.IsTrue(ambience.IsValid,"The wind died."); Assert.IsTrue(music.IsValid,"The music died.");
                 Assert.IsFalse(music.IsWaiting,"The music lost its reserved voice.");
@@ -233,10 +237,11 @@ namespace Kinan.SoundSmith.Tests
             Assert.AreEqual(6,stage); Assert.GreaterOrEqual(visits,5); Assert.IsTrue(resetHeard);
             Assert.Zero(bytes,"Playing sounds must not feed the garbage collector.");
             foreach(var t in torches) Object.Destroy(t.gameObject);
+            Object.Destroy(car.gameObject);
             foreach(var e in enemies) if(e) Object.Destroy(e.gameObject);
             SoundSmithAudio.StopMusic(.1f); SoundSmithAudio.StopBus(AudioBus.Master,.1f);
             yield return new WaitForSecondsRealtime(.4f);
-            Assert.AreEqual(0,SoundSmithAudio.Active+SoundSmithAudio.Waiting,"Something kept playing after the level ended.");
+            Assert.AreEqual(0,SoundSmithAudio.Active+SoundSmithAudio.Waiting+SoundSmithAudio.OwnVoices,"Something kept playing after the level ended.");
             Assert.IsNull(pool.Inconsistency());
             SoundSmithAudio.Shutdown();
             yield return null;

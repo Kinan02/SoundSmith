@@ -11,7 +11,8 @@ namespace Kinan.SoundSmith.Editor
     {
         [SerializeField] string baseline, query="";
         Waveform currentWave;
-        Label currentTime, startTime;
+        Label currentTime, cutLength;
+        FloatField startField, endField;
         Button currentStop;
         int lastTick=-1;
         ListView library;
@@ -98,6 +99,7 @@ namespace Kinan.SoundSmith.Editor
             if(!float.IsFinite(cue.startSeconds) || cue.startSeconds<0 ||
                 cue.startSeconds>0 && cue.clips.Any(c=>c && c.length<=cue.startSeconds))
                 throw new InvalidOperationException("Set Start before the end of every variation.");
+            if(cue.Cut && cue.endSeconds<=cue.startSeconds) throw new InvalidOperationException("The end has to come after the start.");
             string path=AssetDatabase.GetAssetPath(asset);
             if(!AssetDatabase.IsOpenForEdit(asset) || !File.Exists(path) || new FileInfo(path).IsReadOnly)
                 throw new IOException("Sound is read-only. Check file permissions before saving.");
@@ -172,7 +174,7 @@ namespace Kinan.SoundSmith.Editor
                 .Where(s=>s).OrderBy(s=>s.name).ToArray();
             var empty=Text(page,"");
             library=new ListView{selectionType=SelectionType.None,virtualizationMethod=CollectionVirtualizationMethod.DynamicHeight,
-                fixedItemHeight=158,makeItem=()=>new VisualElement()};
+                fixedItemHeight=196,makeItem=()=>new VisualElement()};
             library.style.flexGrow=1;
             library.style.minHeight=180;
             library.AddToClassList("library");
@@ -198,6 +200,11 @@ namespace Kinan.SoundSmith.Editor
                 if(selected) currentStop=stop;
                 LoopControl(strip,sound);
                 DeleteButton(strip,sound);
+                var uses=SoundUses.Of(sound);
+                var where=Row(card);
+                Text(where,uses.Count==0?"Nobody plays this yet":"Played by  "+uses[0].who+"  •  "+uses[0].how+(uses.Count>1?$"  •  and {uses.Count-1} more":"")).name="played-by";
+                Space(where);
+                Btn(where,"Attach",()=>AttachToSelection(sound),"Add this Sound to the object selected in the Hierarchy. You can also drag the Sound from the Project window onto an object.");
                 if(clip) Transport(card,sound,clip,false);
                 else Text(card,"No audio assigned. Open the sound to add a clip.");
             };
@@ -243,8 +250,10 @@ namespace Kinan.SoundSmith.Editor
             float seconds=selected?playhead:sound.startSeconds;
             var waveform=new Waveform(clip,seconds,selected?cue.startSeconds:sound.startSeconds,time=>
                 Safe(()=>WithSound(sound,()=>{playhead=time;if(!designer)original=false;Preview();})));
-            if(selected && cue.Region) waveform.Region(cue.loopStart,cue.loopEnd);
-            else if(!selected && sound.Region) waveform.Region(sound.loopStart,sound.loopEnd);
+            var shown=selected?cue:sound;
+            if(shown.loop && shown.loopRegion) waveform.Region(shown.loopStart,shown.loopEnd);
+            bool cuts=!(shown.loop && shown.loopRegion);
+            waveform.Cut(shown.startSeconds,cuts?shown.endSeconds:0,designer && cuts?(a,b)=>Safe(()=>SetCut(a,b)):null);
             parent.Add(waveform);
             var line=Row(parent);
             var clock=Text(line,Clock(seconds,clip),"pill");
@@ -252,21 +261,54 @@ namespace Kinan.SoundSmith.Editor
             if(selected) { currentWave=waveform; currentTime=clock; lastTick=-1; }
             if(designer)
             {
-                startTime=Text(line,"Start  "+Waveform.Time(cue.startSeconds),"muted");
+                FloatField Edge(string label,float value,Action<float> apply,string tip)
+                {
+                    var field=new FloatField(label){value=value,isDelayed=true,tooltip=Tips?tip:"",formatString="0.00"};
+                    field.AddToClassList("edge");
+                    field.RegisterValueChangedCallback(e=>Safe(()=>{
+                        try { apply(float.IsFinite(e.newValue)?Mathf.Max(0,e.newValue):0); }
+                        finally { RefreshCut(); }
+                    }));
+                    line.Add(field);
+                    return field;
+                }
+                startField=Edge("Start (s)",0,v=>SetCut(v,cue.endSeconds),"The game starts here. Drag the left handle or type a time.");
                 Btn(line,"Set Start",()=>SetStart(playhead),"Use the current position when played in game. Save to commit.");
-                Btn(line,"Reset",()=>SetStart(0),"Restore the intro.");
+                endField=Edge("End (s)",0,v=>SetCut(cue.startSeconds,v),"The game stops here. Drag the right handle or type a time. 0 plays to the end.");
+                Btn(line,"Set End",()=>SetCut(cue.startSeconds,playhead),"Stop at the current position when played in game. Save to commit.");
+                Btn(line,"Reset",()=>SetCut(0,0),"Play the whole recording again.");
+                endField.SetEnabled(cuts);
+                cutLength=Text(parent,"");
+                RefreshCut();
             }
             else Text(line,sound.bus+"   /   "+Path.GetExtension(AssetDatabase.GetAssetPath(clip)).TrimStart('.').ToUpperInvariant(),"muted");
         }
         static string Clock(float seconds,AudioClip clip)=>Waveform.Time(seconds)+"  /  "+Waveform.Time(clip.length);
-        void SetStart(float time)
+        void SetStart(float time) => SetCut(time,cue.endSeconds);
+        // Both points live in the Sound. The recording itself is never changed.
+        internal void SetCut(float start,float end)
         {
-            if(time<0 || cue.clips.Any(c=>c && time>=c.length))
-                throw new InvalidOperationException("Choose a position within every variation.");
-            Change(()=>cue.startSeconds=time);
-            if(!playing) playhead=time;
-            if(startTime!=null) startTime.text="Start  "+Waveform.Time(time);
+            var lengths=cue.clips.Where(c=>c).Select(c=>c.length).ToArray();
+            if(start<0 || lengths.Any(l=>start>=l)) throw new InvalidOperationException("Choose a start within every variation.");
+            if(lengths.Length>0 && end>=lengths.Max()) end=0;
+            if(end>0 && end<start+.01f) throw new InvalidOperationException("The end has to come after the start.");
+            void Edit() { cue.startSeconds=start; cue.endSeconds=end; }
+            // Loops and bakes hold a rendered copy of the selected part, so the preview has to be rendered again.
+            if((cue.Cut || end>0) && (cue.loop || cue.processing==Processing.Baked)) ChangeMix(Edit,false); else Change(Edit);
+            if(!playing) playhead=start;
+            RefreshCut();
             RefreshTransport();
+        }
+        void RefreshCut()
+        {
+            if(!cue || startField==null) return;
+            startField.SetValueWithoutNotify(cue.startSeconds);
+            endField.SetValueWithoutNotify(cue.endSeconds);
+            currentWave?.Cut(cue.startSeconds,cue.loop && cue.loopRegion?0:cue.endSeconds,cue.loop && cue.loopRegion?null:(a,b)=>Safe(()=>SetCut(a,b)));
+            float length=Clip?Clip.length:0, stop=cue.Cut?Mathf.Min(length,cue.endSeconds):length;
+            cutLength.text=cue.loop && cue.loopRegion ? "The loop region below decides which part repeats." :
+                cue.Cut ? $"Plays {stop-cue.startSeconds:0.00} s of {length:0.00} s. "+(cue.loop?"Save renders this part as a loop without a gap.":"The recording itself is unchanged.") :
+                "Drag the handles at both ends of the waveform to play only a part of the recording.";
         }
         void RefreshTransport()
         {
@@ -279,7 +321,6 @@ namespace Kinan.SoundSmith.Editor
                 lastTick=tick;
                 currentTime.text=Clock(playhead,Clip);
             }
-            if(startTime!=null && !playing) startTime.text="Start  "+Waveform.Time(cue.startSeconds);
         }
     }
 }

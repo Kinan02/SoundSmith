@@ -36,6 +36,8 @@ namespace Kinan.SoundSmith
         public static int Active => Pool ? Pool.Active : 0;
         /// <summary>Loops that are out of range or waiting for a free voice.</summary>
         public static int Waiting => Pool ? Pool.Waiting : 0;
+        /// <summary>Emitters that play through their own AudioSource. They are not part of Active or Capacity.</summary>
+        public static int OwnVoices => Pool ? Pool.Own : 0;
         public static int Peak => Pool ? Pool.Peak : 0;
         public static int Stolen => Pool ? Pool.Stolen : 0;
         public static int Dropped => Pool ? Pool.Dropped : 0;
@@ -56,11 +58,15 @@ namespace Kinan.SoundSmith
         // Objects may still ask for sounds from OnDestroy. A new pool at that point would leak into the scene.
         static void Quit() => quitting=true;
 
-        /// <summary>Initialize on startup or at a loading screen. Reconfiguration stops existing sounds.</summary>
+        /// <summary>Initialize on startup or at a loading screen. Reconfiguration stops existing sounds.
+        /// Emitters that were playing a loop start it again.</summary>
         public static void Initialize(SoundSmithSettings settings=null, VoiceBudget? budget=null)
         {
 #if !UNITY_SERVER
             if(!Application.isPlaying || quitting) return;
+            // Emitters in the scene often start before the game's own startup script gets here.
+            AudioEmitter[] looping=null;
+            if(Pool) looping=System.Array.FindAll(Object.FindObjectsByType<AudioEmitter>(FindObjectsSortMode.None),e=>e.IsLooping);
             Shutdown();
             if(!settings) settings=Resources.Load<SoundSmithSettings>("SoundSmith");
             var requested=budget ?? (settings ? settings.Resolve(Application.isMobilePlatform) :
@@ -71,6 +77,7 @@ namespace Kinan.SoundSmith
             Object.DontDestroyOnLoad(root);
             Pool=root.AddComponent<VoicePool>();
             Pool.Setup(settings,effective);
+            if(looping!=null) foreach(var emitter in looping) emitter.Play();
 #endif
         }
 
@@ -96,13 +103,19 @@ namespace Kinan.SoundSmith
         /// <summary>Schedule against Unity's DSP clock.</summary>
         public static VoiceHandle PlayScheduled(Sound sound,double dspTime) =>
             PlayDelayed(sound,dspTime-AudioSettings.dspTime);
-        /// <summary>Trigger at a fixed world position using the sound's spatial settings.
+        /// <summary>Trigger at a fixed world position using the sound's spatial settings. A 2D Sound is equally loud everywhere.
         /// Loops that are out of range start when the listener arrives.</summary>
         public static VoiceHandle PlayAt(Sound sound, Vector3 position) =>
             Instance ? Pool.Trigger(sound,true,position) : default;
         /// <summary>Follow a transform until the sound ends or the target is destroyed.</summary>
         public static VoiceHandle PlayFollowing(Sound sound,Transform target) =>
             target && Instance ? Pool.Trigger(sound,true,target.position,target) : default;
+        internal static VoiceHandle PlayFrom(Sound sound,Transform target) =>
+            target && Instance ? Pool.Trigger(sound,true,target.position,target,playAs:PlayAs.ThreeD) : default;
+        /// <summary>Play through an AudioSource of your own instead of the shared pool. Bus volumes, pausing, fades and
+        /// Live effects still apply. SoundSmith controls the source while it plays, one sound at a time.</summary>
+        public static VoiceHandle PlayOwn(Sound sound,AudioSource source,bool spatial=true) =>
+            source && Instance ? Pool.TriggerOwn(sound,source,spatial) : default;
         /// <summary>Play on the Music bus using the saved Loop setting and crossfade previous music when capacity permits.
         /// Music that is already playing continues unless restart is true.</summary>
         public static VoiceHandle PlayMusic(Sound sound,float fadeDuration=1,bool restart=false) =>

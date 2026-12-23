@@ -50,6 +50,7 @@ namespace Kinan.SoundSmith.Editor
                     issues.Add($"{path} • Missing mix {i+1}. Save in Studio.");
             }
             if(!playable) issues.Add(path+" • No playable variation with positive weight");
+            if(s.Cut && s.endSeconds<=s.startSeconds) issues.Add(path+" • The cut ends before it starts");
             foreach(var layer in s.layers) if(layer==null || !layer.clip) issues.Add(path+" • Missing layer");
             if(s.NeedsMix && PreparedAudio.Stamp(s)!=s.preparationVersion) issues.Add(path+" • Outdated mix. Rebuild in Studio.");
             if(s.processing==Processing.Baked && AudioRender.Stamp(s)!=s.bakeVersion) issues.Add(path+" • Outdated bake");

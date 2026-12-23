@@ -11,8 +11,8 @@ Use Unity 6000.3 or later. In **Window → Package Management → Package Manage
 1. Open **Window → SoundSmith → SoundSmith Studio**. Skip setup to use defaults. The game needs no account or review process.
 2. Select **Sound Library** and drag an audio file from the Project window into **Drop audio here**. SoundSmith creates a sound in Assets/SoundSmith/Sounds. A sound holds instructions for playing one or more sound files.
 3. In Designer, click **A Original** for the source or **B Edited** for your changes. Both buttons start playback, even outside Play Mode. Type a volume of 0.6, then press Save. Your edits stay in a private draft until you save. Undo with Ctrl/Cmd + Z.
-4. Create an empty GameObject and add **Audio Emitter**. Assign the sound, turn Spatial off for a menu sound and enable Play On Enable. Enter Play Mode. A camera with a single enabled Audio Listener should hear the sound.
-5. For a button click, disable Play On Enable and attach the emitter's Play method to the button's On Click event. For music, set the sound's bus to Music, enable Loop and disable Spatial.
+4. Create an empty GameObject and add **Audio Emitter**. Assign the sound and leave **When to play** on *When this object appears*. For a menu sound, set **Play as** to 2D. Enter Play Mode. You can also [drag the Sound onto an object](#put-sounds-on-objects). A camera with a single enabled Audio Listener should hear the sound.
+5. For a button click, set **When to play** to *Only when called* and attach the emitter's Play method to the button's On Click event. For music, set the sound's bus to Music, enable Loop and set **Play as** to 2D.
 
 ![An Audio Emitter in the Inspector](media/Inspector.png)
 
@@ -59,7 +59,7 @@ Search by name. Click **Play** to listen to the edited sound or **Stop** to retu
 1. Hover over the waveform of a two-minute track. About a quarter of the way across, the label shows **00:32.0**.
 2. Click there to play from that time. The arrow keys move one second on a focused waveform. Hold Shift to step by a tenth of a second.
 3. For an in-game starting point, open Sound Designer and press **Set Start** at the position you want. A second marker records the choice. Continue listening elsewhere without moving it.
-4. Save to use that point on the first pass. The seconds refer to the source recording, even when pitch changes. Make sure the position is inside every variation. By default Loop repeats from 00:00. An active loop region narrows playback to that range. **Reset** and Save restore the intro.
+4. Save to use that point on the first pass. Add an [end](#play-only-a-part-of-a-recording) to play only a part. The seconds refer to the source recording, even when pitch changes. Make sure the position is inside every variation. By default Loop repeats from 00:00. An active loop region narrows playback to that range. **Reset** and Save restore the intro.
 
 ### Save or discard
 
@@ -129,6 +129,53 @@ Pitch also changes playback speed and duration. **Pitch ±** shifts both endpoin
 - **Try 5 plays** auditions five independent triggers, including random pitch, pan and volume. Each take plays once even when Loop is enabled. Stop ends the sequence early.
 - Open **Layers** and add a recording. Try an impact with a quieter echo delayed by 0.15 seconds. Each layer has delay, pitch, volume and pan. The same layers overlay every variation. A mix over full scale is attenuated to protect peaks.
 - **Tone & room** offers Underwater, Cave, Radio, Telephone and Distant explosion. Each starts from neutral settings and switches to Live. Undo restores the previous tone.
+
+## Put sounds on objects
+
+*New in 0.4.*
+
+SoundSmith creates its `SoundSmith` object with all voices by itself, the first time something plays. You only decide which object makes the sound and when. There are four ways to connect them:
+
+- Drag a Sound from the Project window **onto an object** in the Hierarchy or Scene view.
+- Press **Attach** on a Sound in the Library. It goes to the object selected in the Hierarchy.
+- Open **Where it plays** in Sound Designer and choose **As a child** or **On the object**.
+- Use **GameObject → Audio → SoundSmith Emitter**, or add **Audio Emitter** yourself.
+
+A child is best for something like an engine, because you can move it to the hood of the car. Use the object itself for collisions and triggers, since those need its Collider.
+
+![Audio Emitter options with a hint about a missing Collider](media/Emitter.png)
+
+| Setting | Choices |
+|---|---|
+| **Play as** | *Same as the Sound*, *3D (from this object)* or *2D (everywhere)*. Set the normal choice once in the Sound. Change it here only for exceptions. |
+| **When to play** | *When this object appears*, *When something hits it*, *When something enters its trigger* or *Only when called* from a script or button. **Only for tag** limits it to the player, for example. |
+| **Voice** | *Shared* uses SoundSmith's pool and suits almost everything. *Own* puts an AudioSource on the object. It is never cut off, does not count toward the voice budget and accepts Unity's audio filters. |
+
+Use **Own** for a few important objects, such as the player's car, not for fifty torches. Up to 64 emitters can use it. It plays one sound at a time and ends with its object, so a fade on destroy needs a shared voice. If you set the AudioSource's rolloff to Custom, SoundSmith keeps your curve.
+
+Set the pitch of an engine from your car script:
+
+```csharp
+[SerializeField] AudioEmitter engine;
+void Update() => engine.SetPitch(Mathf.Lerp(0.8f, 2f, speed / maxSpeed));
+```
+
+### See who plays a sound
+
+![A cut recording and the list of objects that play it](media/Placement.png)
+
+**Where it plays** lists every object, prefab, script field and network catalog that uses the Sound, and when it plays. For emitters it also names the button events that call them. **Show** selects the object and opens its scene if needed. The Library shows the same in one line, so *Nobody plays this yet* points to sounds you forgot. Sounds that a script loads by name cannot be found this way. Use **Notes** for those.
+
+## Play only a part of a recording
+
+*New in 0.4.*
+
+Drag the two handles at the ends of the waveform in Sound Designer, or press **Set Start** and **Set End** at the position you hear. You can also type the times. Only the bright part plays. **Reset** brings back the whole recording.
+
+- Your recording is never changed, and no new file is needed. **A Original** still plays all of it.
+- With **Loop** on, the selected part repeats. Save renders it as a WAV so the loop has no gap.
+- **Bake WAV** renders only the selected part, followed by its reverb.
+- The same times apply to every variation. The end gets a very short fade to avoid a click.
 
 ## Loops in your level
 

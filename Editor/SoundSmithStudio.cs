@@ -71,6 +71,7 @@ namespace Kinan.SoundSmith.Editor
             Undo.undoRedoPerformed+=UndoRefresh;
             EditorApplication.projectChanged+=ProjectChanged;
             EditorApplication.playModeStateChanged+=Mode;
+            SoundUses.Changed+=UsesChanged;
         }
         void UndoRefresh()
         {
@@ -96,6 +97,7 @@ namespace Kinan.SoundSmith.Editor
             Undo.undoRedoPerformed-=UndoRefresh;
             EditorApplication.projectChanged-=ProjectChanged;
             EditorApplication.playModeStateChanged-=Mode;
+            SoundUses.Changed-=UsesChanged;
             Stop();
             Audition.ClearCache();
             if(Application.isPlaying && asset) SoundSmithAudio.RefreshSound(asset);
@@ -156,7 +158,7 @@ namespace Kinan.SoundSmith.Editor
             if(string.IsNullOrEmpty(folder)) return;
             LoadConfig();
             if((tab=="Multiplayer"&&!config.multiplayer)||(tab=="Rights"&&!Rights.Enabled)) tab="Overview";
-            currentWave=null; startTime=null; currentTime=null; currentStop=null; library=null;
+            currentWave=null; startField=endField=null; cutLength=null; currentTime=null; currentStop=null; library=null;
             rootVisualElement.Clear();
             frame=Box(rootVisualElement,"kit");
             frame.name="studio";
@@ -292,7 +294,7 @@ namespace Kinan.SoundSmith.Editor
             Btn(line,"Open library",()=>Go("Library"),primary:true); Btn(line,"New sound",()=>NewSound(Selection.activeObject as AudioClip));
             var mix=Card(page,"02    Set the budget","Choose a profile for each platform and check how many sounds can play together.");
             Btn(mix,"Configure performance",()=>Go("Performance"));
-            var game=Card(page,"03    Play in your scene","Add Audio Emitter to a GameObject and assign your sound. Turn off Spatial for menus.");
+            var game=Card(page,"03    Play in your scene","Drag a Sound from the Project window onto an object in the Hierarchy. Set Play as to 2D for menus and music.");
             Btn(game,"Quick guide",()=>Go("Help"));
             if(AudioSettings.GetConfiguration().numRealVoices==0) Text(page,"Check Unity project audio settings before playback.");
         }
@@ -374,12 +376,13 @@ namespace Kinan.SoundSmith.Editor
         void Help()
         {
             Heading("Quick guide","F1 opens this page. Hover over controls for tips.");
+            Card(page,"Put a sound on an object","Drag a Sound from the Project window onto an object in the Hierarchy, or press Attach in the Library. Choose in the Inspector when it plays, whether it is 3D or 2D and whether it uses a shared or its own voice.");
             Card(page,"Play a sound","Drag an AudioClip into Library. Assign the created sound to an Audio Emitter and press Play. A camera with one Audio Listener must be active. If silent, uncheck Disable Unity Audio in Project Settings.");
             Card(page,"Pitch movement","Enable Pitch movement in Playback. Choose One Way, Back and Forth or Random Glide. Try From 0.8, To 1.2 and one second per move. Press B Edited to listen.");
             Card(page,"Ambience and other loops","Loops start when the player comes into range, pause their place when the pool is busy and resume on their own. Monitor lists the ones that are waiting.");
             Card(page,"Troubleshooting","Open More → Monitor to see playback decisions. More → Diagnostics checks saved files or runs a muted burst in Play Mode.");
             Card(page,"Edit a sound","Drag a knob up or down. Hold Shift for precision, double-click to reset or type a value. Ctrl/Cmd + Z undoes changes. Space toggles preview in Designer.");
-            Card(page,"Listen from anywhere","Click the waveform to seek. Set Start copies the playhead time. Save to use it in the game. Loop repeats the whole recording after the first pass.");
+            Card(page,"Listen from anywhere","Click the waveform to seek. Drag the handles at both ends, or press Set Start and Set End, to play only a part. Save to use it in the game. Your recording is never changed.");
             Card(page,"Choose a mode","Dry skips EQ and reverb. Live uses a limited effect slot. Bake renders new WAVs into your Assets. Keep the originals for editing.");
             Btn(page,"Open illustrated manual",()=>{
                 string path=folder;

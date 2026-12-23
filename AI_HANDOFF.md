@@ -1,4 +1,4 @@
-# SoundSmith 0.3.1 · integration handoff
+# SoundSmith 0.4.0 · integration handoff
 
 For Unity 6000.3+, namespace and runtime assembly `Kinan.SoundSmith`. This is a standalone package. No networking, middleware, API credentials, review steps or custom scripting symbols are required to play sounds.
 
@@ -7,7 +7,7 @@ For Unity 6000.3+, namespace and runtime assembly `Kinan.SoundSmith`. This is a 
 1. Install one copy with Package Manager from the repository root package.json, a tagged Git URL or a .tgz. The traditional .unitypackage installs under Assets/SoundSmith. Do not mix formats. If gameplay uses an asmdef, reference Kinan.SoundSmith.
 2. Ensure Unity Audio is enabled and there is one active AudioListener in the client scene. Do not change global settings silently.
 3. Window → SoundSmith → SoundSmith Studio → Library → drop an AudioClip. Or create a ScriptableObject of type Sound with a nonempty clips array via the editor AssetDatabase. Store it in the game's Assets, never in the installed package.
-4. Serialize a Sound reference on a behaviour, assign the asset, then call the main-thread API below. AudioEmitter also supports Play and Stop from UnityEvents.
+4. Serialize a Sound reference on a behaviour, assign the asset, then call the main-thread API below. AudioEmitter also supports Play and Stop from UnityEvents, collisions and triggers.
 5. The first call creates the persistent pool. For predictable startup call SoundSmithAudio.Initialize once in your bootstrap. A second Initialize stops all sounds. Project settings are optional at Assets/SoundSmith/Resources/SoundSmith.asset. Edit in Studio or supply SoundSmithSettings directly.
 
 ```csharp
@@ -27,6 +27,16 @@ public sealed class ExampleSound : MonoBehaviour
     void OnDisable() => motor.FadeOut(.2f);
 }
 ```
+
+## Changes in 0.4.0
+
+- `Sound.playAs` (PlayAs.ThreeD or TwoD) decides whether PlayAt, PlayFollowing and emitters are positional. `AudioEmitter.playAs` (SameAsSound, ThreeD, TwoD) overrides it. SoundSmithAudio.Play stays 2D. `AudioEmitter.Is3D` gives the result. The 0.3 fields `spatial` and `playOnEnable` still work, are hidden in the Inspector and win when false.
+- `AudioEmitter.playWhen` is Enabled, Collision, Trigger or Called. `onlyTag` filters the other object, `stopOnExit` stops on exit. Read `StartsWhen` for the effective value. 3D and 2D physics are both supported and compile only when their modules are enabled. The emitter must sit on the object that receives the physics message.
+- `AudioEmitter.voice = EmitterVoice.Own` plays through an AudioSource on the object (`source`, created when empty). From code use `SoundSmithAudio.PlayOwn(sound, audioSource, spatial)`. Own voices are outside Active, Capacity and LiveEffects, count in `OwnVoices`, never wait, are never stolen and ignore maxInstances. Limit 64. One sound per source. Bus volume, PauseBus, StopBus, fades, cuts and Live effects apply. SoundSmith writes to the source while it plays.
+- `AudioEmitter.SetPitch`, `SetVolume`, `Pause` and `Handle` control the latest sound, for example engine revs.
+- `Sound.endSeconds` ends playback, `startSeconds` begins it, both in source seconds. Zero means the end of the clip. One-shots need no rendering. With `loop` the range repeats and must be saved in Studio, like a loop region. `loopRegion` takes precedence over endSeconds. Existing Sounds keep endSeconds at 0 and play as before.
+- `Sound.notes` is free text for the team.
+- Emitters that play a loop start it again after `SoundSmithAudio.Initialize`. Loops started from code do not.
 
 ## Changes in 0.3.1
 
@@ -63,7 +73,7 @@ Use [the migration guide](Documentation~/Migration.md) when upgrading. AudioEmit
 
 Sound.startSeconds is a nonnegative position in source seconds, default 0. Choose a value shorter than every variation. The first pass starts there, further loops repeat the whole audio file unless a region is enabled. Late events add elapsed time scaled by pitch. A late one-shot past the end is ignored. Both PlayMusic and Play honor the same Loop setting.
 
-Sound Library and Sound Designer share a preview and private draft. A waveform click seeks temporarily. Set Start copies the preview time into the draft. Save commits, Discard resets, Undo restores. Edits to tone select Live. Save & Bake writes the sound before generating WAVs. The editor streams small blocks for preview and may decode a temporary source on disk. A/B locks the variation. Validate 3D, randomness and bus effects in the game.
+Sound Library and Sound Designer share a preview and private draft. A waveform click seeks temporarily. Set Start and Set End copy the preview time into the draft. Save commits, Discard resets, Undo restores. Edits to tone select Live. Save & Bake writes the sound before generating WAVs. The editor streams small blocks for preview and may decode a temporary source on disk. A/B locks the variation. Validate 3D, randomness and bus effects in the game.
 
 ## Contracts
 

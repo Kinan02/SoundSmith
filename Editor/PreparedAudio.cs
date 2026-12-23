@@ -88,7 +88,7 @@ namespace Kinan.SoundSmith.Editor
             }
             if(sound.Region)
             {
-                int a=Mathf.RoundToInt(sound.loopStart*rate), b=Mathf.RoundToInt(sound.loopEnd*rate);
+                int a=Mathf.RoundToInt(sound.RegionStart*rate), b=Mathf.RoundToInt(sound.RegionEnd*rate);
                 if(a<0 || b<=a || b>data.Length/channels || b>clip.samples)
                     throw new InvalidOperationException("Choose a loop range inside every source with Out after In.");
                 var region=new float[(b-a)*channels];
@@ -106,7 +106,7 @@ namespace Kinan.SoundSmith.Editor
                 b.Append('|').Append(AssetDatabase.AssetPathToGUID(p)).Append(AssetDatabase.GetAssetDependencyHash(p));
             }
             foreach(var c in s.clips) { if(!c) return ""; Clip(c); }
-            if(s.Region) b.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,"|{0:R}|{1:R}",s.loopStart,s.loopEnd);
+            if(s.Region) b.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,"|{0:R}|{1:R}",s.RegionStart,s.RegionEnd);
             foreach(var l in s.layers)
             {
                 if(l==null || !l.clip) return "";

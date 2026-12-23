@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0 · 2026-12-23 · Sounds on objects
+
+### Sounds on objects
+
+- Choose 3D or 2D in the Sound and override it on any emitter.
+- Give an emitter its own AudioSource. It is never cut off and accepts Unity's audio filters.
+- Start emitters on collision or trigger, optionally for one tag, and stop them on exit.
+- Drag a Sound onto an object in the Hierarchy or Scene view, or press Attach in Studio.
+- See who plays each Sound and when, read from scenes, prefabs, scripts and button events. Add notes for the rest.
+- Set pitch and volume on an emitter from a script.
+
+### Cut
+
+- Play only the part between a start and an end. Drag the handles on the waveform, use Set Start and Set End or type the times. The recording stays unchanged.
+
+### Fixes
+
+- Emitters start their loops again when the game calls Initialize after they began.
+- Stop an unused Live voice from running silently when no AudioListener exists at startup.
+
+### Project
+
+- Add the first measurements from an Android phone, taken with 0.3.1.
+
 ## 0.3.1 · 2026-12-22 · Dependable loops
 
 ### Playback

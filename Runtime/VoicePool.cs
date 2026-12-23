@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using static Kinan.SoundSmith.SoundDesign;
@@ -8,15 +9,17 @@ namespace Kinan.SoundSmith
     internal sealed class VoicePool : MonoBehaviour
     {
         // A physical AudioSource. Loops can give theirs up and pick up another one later.
-        sealed class Slot
+        internal sealed class Slot
         {
             internal int index;
             internal AudioSource source;
             internal LiveFilter fx;
             internal Voice owner;
+            // An AudioSource that belongs to a GameObject in the scene. Outside the budget and never reassigned.
+            internal bool own;
         }
         // One play request. Handles point here, so they stay valid while a loop waits for a source.
-        sealed class Voice
+        internal sealed class Voice
         {
             internal int index, variation, parkedAt=-1;
             internal Slot slot;
@@ -28,22 +31,26 @@ namespace Kinan.SoundSmith
             internal ulong ticket, pass;
             internal double start, pausedAt, tailEnd, late, retry;
             // Source seconds at the last known position and the distance the motion had covered by then.
-            internal double origin, traveled;
-            internal bool spatial, follows, held, busHeld, armed, stopping, yielding, loop, live, tail;
-            internal float gain, variance, envelope, from, duration, elapsed, trim, pan, pitchDelta, endGain, swell, rank;
+            internal double origin, traveled, end;
+            internal bool follows, held, busHeld, armed, stopping, yielding, loop, live, tail;
+            internal float gain, variance, envelope, from, duration, elapsed, trim, pan, pitchDelta, endGain, swell, rank, blend;
             internal uint motionSeed;
             internal PitchMotion motion;
             internal bool Paused => held || busHeld;
-            internal double Length => (double)clip.samples/clip.frequency;
+            // Copied from the clip once. Asking Unity again for every play and frame adds up.
+            internal int samples, rate;
+            internal double length;
         }
         struct Cooldown { public Sound sound; public double until; }
         struct LastClip { internal Sound sound; internal AudioClip clip; }
 
-        internal const int WaitingLimit=256;
-        const float Ramp=.12f, WakeInterval=.1f, SearchInterval=.5f, Rest=.6f;
+        internal const int WaitingLimit=256, OwnLimit=64;
+        internal const float CutFade=.03f;
+        const float PlanEnd=.1f, Ramp=.12f, WakeInterval=.1f, SearchInterval=.5f, Rest=.6f;
         LastClip[] history;
         int nextHistory;
         Slot[] slots;
+        readonly List<Slot> owned=new List<Slot>();
         Voice[] voices, parked;
         int[] free;
         int freeCount, parkedCount;
@@ -62,7 +69,7 @@ namespace Kinan.SoundSmith
         float nextSearch, nextWake;
         double clockShift, lastTime;
         internal VoiceBudget Budget;
-        internal int Active,Peak,Stolen,Dropped,Throttled,Culled,Effects;
+        internal int Active,Peak,Stolen,Dropped,Throttled,Culled,Effects,Own;
         internal int Waiting => parkedCount;
 
         internal void Setup(SoundSmithSettings cfg, VoiceBudget budget)
@@ -79,7 +86,7 @@ namespace Kinan.SoundSmith
             }
             random=Scramble(unchecked((uint)System.Diagnostics.Stopwatch.GetTimestamp()^(uint)DateTime.UtcNow.Ticks));
             slots=new Slot[budget.sources];
-            voices=new Voice[slots.Length+WaitingLimit];
+            voices=new Voice[slots.Length+WaitingLimit+OwnLimit];
             parked=new Voice[WaitingLimit];
             free=new int[voices.Length];
             for(int i=voices.Length-1;i>=0;i--)
@@ -92,7 +99,9 @@ namespace Kinan.SoundSmith
             CreateSilence();
             for(int i=0;i<slots.Length;i++)
             {
+                // Inactive while it is built. Otherwise Play On Awake can start an empty channel that never ends.
                 var go=new GameObject("Voice "+(i+1));
+                go.SetActive(false);
                 go.transform.SetParent(transform,false);
                 var slot=slots[i]=new Slot { index=i, source=go.AddComponent<AudioSource>() };
                 slot.source.playOnAwake=false;
@@ -101,6 +110,7 @@ namespace Kinan.SoundSmith
                     slot.fx=go.AddComponent<LiveFilter>();
                     slot.fx.Prepare(AudioSettings.outputSampleRate);
                 }
+                go.SetActive(true);
             }
             lastTime=AudioSettings.dspTime;
             FindListener();
@@ -136,20 +146,23 @@ namespace Kinan.SoundSmith
         {
             double now=Now;
             CreateSilence();
-            foreach(var slot in slots)
-            {
-                if(slot.fx) slot.fx.Prepare(AudioSettings.outputSampleRate);
-                var v=slot.owner;
-                if(v==null) continue;
-                slot.source.Stop();
-                v.armed=false;
-                if(v.tail || Lost(v) || (!v.loop && Offset(v,now)>=v.Length)) { Release(v); continue; }
-                slot.source.clip=v.clip;
-                if(v.live) slot.fx.Publish(v.sound.tone,true);
-                Begin(v);
-                Trace(v.sound,"Restarted • audio device changed",slot.index);
-            }
+            foreach(var slot in slots) Restart(slot,now);
+            ForgetDestroyed();
+            foreach(var slot in owned) Restart(slot,now);
             for(int i=parkedCount-1;i>=0;i--) if(Lost(parked[i])) Release(parked[i]);
+        }
+        void Restart(Slot slot,double now)
+        {
+            if(slot.fx) slot.fx.Prepare(AudioSettings.outputSampleRate);
+            var v=slot.owner;
+            if(v==null) return;
+            slot.source.Stop();
+            v.armed=false;
+            if(v.tail || Lost(v) || (!v.loop && Offset(v,now)>=v.end)) { Release(v); return; }
+            slot.source.clip=v.clip;
+            if(v.live) slot.fx.Publish(v.sound.tone,true);
+            Begin(v);
+            Trace(v.sound,"Restarted • audio device changed",slot.index);
         }
         // Imported recordings reload by themselves. Clips generated from code come back empty.
         bool Lost(Voice v)
@@ -195,9 +208,9 @@ namespace Kinan.SoundSmith
         }
         bool Culls => !settings || settings.cullDistant;
         // Squared distance relative to the range. Above 1 is out of range.
-        float Rank(Sound sound,bool spatial,Vector3 position)
+        float Rank(Sound sound,float blend,Vector3 position)
         {
-            if(!spatial || sound.spatialBlend<=0) return 0;
+            if(blend<=0) return 0;
             var ear=Ears;
             if(!ear) return 0;
             float range=Mathf.Max(.01f,sound.farDistance);
@@ -211,6 +224,7 @@ namespace Kinan.SoundSmith
         internal bool IsPlaying(Sound sound)
         {
             foreach(var slot in slots) if(Counts(slot.owner,sound)) return true;
+            foreach(var slot in owned) if(Counts(slot.owner,sound)) return true;
             for(int i=0;i<parkedCount;i++) if(Counts(parked[i],sound)) return true;
             return false;
         }
@@ -238,13 +252,18 @@ namespace Kinan.SoundSmith
         void Detach(Voice v)
         {
             var slot=v.slot;
-            slot.source.Stop();
-            slot.source.clip=null;
-            slot.source.outputAudioMixerGroup=null;
-            if(v.live) { slot.fx.Bypass(); Effects--; }
+            // An own source may already be gone together with its GameObject.
+            if(slot.source)
+            {
+                slot.source.Stop();
+                slot.source.clip=null;
+                slot.source.outputAudioMixerGroup=null;
+            }
+            if(v.live && slot.fx) slot.fx.Bypass();
+            if(v.live && !slot.own) Effects--;
             v.live=v.armed=v.yielding=false;
             v.slot=null; slot.owner=null;
-            Active--;
+            if(slot.own) Own--; else Active--;
         }
         // Keep a loop's place in time and wait for a source. The handle stays valid.
         bool Park(Voice v,string reason)
@@ -357,14 +376,38 @@ namespace Kinan.SoundSmith
             return slot;
         }
 
+        void ForgetDestroyed()
+        {
+            for(int i=owned.Count-1;i>=0;i--)
+            {
+                if(owned[i].source) continue;
+                if(owned[i].owner!=null) Release(owned[i].owner);
+                owned.RemoveAt(i);
+            }
+        }
+        internal VoiceHandle TriggerOwn(Sound sound,AudioSource source,bool spatial)
+        {
+            ForgetDestroyed();
+            Slot slot=null;
+            foreach(var known in owned) if(known.source==source) slot=known;
+            if(slot==null)
+            {
+                if(owned.Count>=OwnLimit) return Refuse(sound,"Too many own voices","could not get its own voice. Up to 64 emitters can use Own. Switch most of them to Shared.");
+                slot=new Slot{index=-1,source=source,fx=source.GetComponent<LiveFilter>(),own=true};
+                if(slot.fx) slot.fx.Prepare(AudioSettings.outputSampleRate);
+                owned.Add(slot);
+            }
+            return Trigger(sound,spatial,source.transform.position,own:slot,playAs:spatial?PlayAs.ThreeD:PlayAs.TwoD);
+        }
+
         internal VoiceHandle Trigger(Sound sound,bool spatial=false,Vector3 position=default,
-            Transform follow=null,bool music=false,float fade=0,double delay=0,uint seed=0,bool network=false,bool restart=true)
+            Transform follow=null,bool music=false,float fade=0,double delay=0,uint seed=0,bool network=false,bool restart=true,Slot own=null,PlayAs? playAs=null)
         {
             if(!sound) return Refuse(null,"Missing sound","A play call received no Sound. Assign one in the Inspector. The stack trace shows which script made the call.");
             if(sound.clips==null || sound.clips.Length==0)
                 return Refuse(sound,"No clips","has no recordings. Open it in SoundSmith Studio and add one under Source clips.");
             if(!double.IsFinite(delay)) return Refuse(sound,"Invalid delay","was given a delay that is not a finite number.");
-            if(slots.Length==0) return Refuse(null,"No voices","Unity Audio is disabled or the voice budget is zero. Check Project Settings → Audio and the performance profile.");
+            if(slots.Length==0 && own==null) return Refuse(null,"No voices","Unity Audio is disabled or the voice budget is zero. Check Project Settings → Audio and the performance profile.");
             var bus=music ? AudioBus.Music : sound.bus;
             if(music && !restart)
                 foreach(var current in voices)
@@ -373,7 +416,9 @@ namespace Kinan.SoundSmith
             double now=Now;
             bool hold=pausedBus[0] || pausedBus[(int)bus];
             if(hold && !music && !sound.loop) return Reject(sound,"Bus paused");
-            float rank=Rank(sound,spatial,position);
+            // An emitter that asks for 3D gets it, even if the Sound itself is flat.
+            float blend=!spatial || (playAs ?? sound.playAs)==PlayAs.TwoD ? 0 : playAs!=null && sound.spatialBlend<=0 ? 1 : sound.spatialBlend;
+            float rank=own!=null ? 0 : Rank(sound,blend,position);
             bool far=rank>1 && Culls;
             if(far && !sound.loop) { Culled++; return Reject(sound,"Too far"); }
 
@@ -394,7 +439,7 @@ namespace Kinan.SoundSmith
             }
             // Many objects can share one looping Sound. Extra ones take turns, nearest first.
             bool takesTurns=sound.loop && follow && !sameTarget;
-            if(!music && !takesTurns && playing+waiting>=sound.maxInstances) { Throttled++; return Reject(sound,"Instance limit"); }
+            if(own==null && !music && !takesTurns && playing+waiting>=sound.maxInstances) { Throttled++; return Reject(sound,"Instance limit"); }
             if(sound.cooldown>0)
             {
                 for(int i=0;i<cooldowns.Length;i++)
@@ -414,20 +459,34 @@ namespace Kinan.SoundSmith
             int index=SoundDesign.Pick(sound,Next(ref seed),last<0?null:history[last].clip);
             if(index<0) return Refuse(sound,"No playable variation","has no assigned recording with a weight above zero.");
             var clip=sound.Clip(index);
-            if(!clip || clip.loadState==AudioDataLoadState.Failed || clip.length<=0)
+            int samples=clip ? clip.samples : 0, rate=samples>0 ? clip.frequency : 0;
+            if(samples<=0 || rate<=0 || clip.loadState==AudioDataLoadState.Failed)
                 return sound.NeedsMix ? Refuse(sound,"Missing mix. Save in Studio","uses layers or a loop region that were never rendered. Open it in SoundSmith Studio and press Save.")
                     : Refuse(sound,"Clip unavailable","points to a recording that could not be loaded.");
+            double length=(double)samples/rate;
             float pitchDelta=Range(ref seed,sound.pitchVariation);
             uint motionSeed=seed;
             var motion=new PitchMotion(sound,motionSeed,pitchDelta);
             double late=network ? Math.Max(0,-delay) : 0;
-            double offset=sound.StartOffset(clip.length,motion.Travel(late),1);
+            double offset=sound.StartOffset(index,length,motion.Travel(late));
             if(offset<0) return late>0 ? Reject(sound,"Start past end") :
-                Refuse(sound,"Start past end","starts after the end of its recording. Adjust Set Start in SoundSmith Studio.");
+                Refuse(sound,"Start past end","starts after its end or after the end of its recording. Adjust the cut in SoundSmith Studio.");
 
             bool live=false;
-            bool limited=!music && playing>=sound.maxInstances;
-            var chosen=far || limited ? null : Choose(sound,bus,music,false,out live);
+            bool limited=own==null && !music && playing>=sound.maxInstances;
+            Slot chosen;
+            if(own!=null)
+            {
+                chosen=own;
+                live=sound.processing==Processing.Live && LiveFilter.Supported;
+                if(live && !own.fx)
+                {
+                    own.fx=own.source.gameObject.AddComponent<LiveFilter>();
+                    own.fx.Prepare(AudioSettings.outputSampleRate);
+                }
+                if(own.owner!=null) Release(own.owner);
+            }
+            else chosen=far || limited ? null : Choose(sound,bus,music,false,out live);
             bool wait=chosen==null;
             if(wait && (!sound.loop || parkedCount==parked.Length))
             {
@@ -451,7 +510,9 @@ namespace Kinan.SoundSmith
 
             var voice=voices[free[--freeCount]];
             voice.ticket=++counter; voice.sound=sound; voice.clip=clip; voice.bus=bus;
-            voice.loop=sound.loop; voice.spatial=spatial; voice.position=position; voice.rank=rank;
+            voice.loop=sound.loop; voice.blend=blend; voice.position=position; voice.rank=rank;
+            voice.samples=samples; voice.rate=rate; voice.length=length;
+            voice.end=sound.EndOffset(index,length);
             voice.target=follow; voice.follows=follow;
             voice.held=voice.busHeld=voice.stopping=voice.yielding=voice.tail=false;
             voice.duration=music ? fade : sound.fadeIn;
@@ -491,17 +552,24 @@ namespace Kinan.SoundSmith
             if(v.parkedAt>=0) { Unpark(v); v.swell=0; }
             v.slot=slot; slot.owner=v;
             v.live=live; v.yielding=false;
-            Active++; Peak=Math.Max(Peak,Active);
+            if(slot.own) Own++; else { Active++; Peak=Math.Max(Peak,Active); }
             var sound=v.sound;
             var s=slot.source;
             s.clip=v.clip; s.loop=v.loop;
             s.outputAudioMixerGroup=settings ? settings.Route(v.bus) : null;
             s.panStereo=v.pan;
-            s.priority=sound.priority;
-            s.transform.position=v.position; s.spatialBlend=v.spatial ? sound.spatialBlend : 0;
-            s.minDistance=Mathf.Max(.01f,sound.nearDistance); s.maxDistance=Mathf.Max(s.minDistance,sound.farDistance);
-            s.spread=sound.spread; s.dopplerLevel=sound.doppler; s.rolloffMode=sound.rolloff;
-            if(live) { slot.fx.Publish(sound.tone,true); Effects++; }
+            // Unity drops low priorities when it runs out of real voices. An own voice should be the last to go.
+            s.priority=slot.own ? 0 : sound.priority;
+            s.spatialBlend=v.blend;
+            if(!slot.own) s.transform.position=v.position;
+            // Keep a hand-drawn rolloff curve on an own source.
+            if(!slot.own || s.rolloffMode!=AudioRolloffMode.Custom)
+            {
+                s.minDistance=Mathf.Max(.01f,sound.nearDistance); s.maxDistance=Mathf.Max(s.minDistance,sound.farDistance);
+                s.rolloffMode=sound.rolloff;
+            }
+            s.spread=sound.spread; s.dopplerLevel=sound.doppler;
+            if(live) { slot.fx.Publish(sound.tone,true); if(!slot.own) Effects++; }
             Begin(v);
         }
         // Start the source where this voice should be by now. Paused voices begin when they resume.
@@ -512,7 +580,7 @@ namespace Kinan.SoundSmith
             s.pitch=v.motion.At(Elapsed(v,now));
             Apply(v);
             if(v.Paused) { v.armed=false; return; }
-            s.timeSamples=Math.Clamp((int)(Offset(v,now)*v.clip.frequency),0,v.clip.samples-1);
+            s.timeSamples=Math.Clamp((int)(Offset(v,now)*v.rate),0,v.samples-1);
             if(now<v.start) s.PlayScheduled(v.start-clockShift); else s.Play();
             v.armed=true;
         }
@@ -520,13 +588,13 @@ namespace Kinan.SoundSmith
         static double Offset(Voice v,double now)
         {
             double position=v.origin+Math.Max(0,v.motion.Travel(Elapsed(v,now))-v.traveled);
-            return v.loop ? position%v.Length : position;
+            return v.loop ? position%v.length : position;
         }
         // Anchor the position before a loop loses its source or changes speed.
         static void Rebase(Voice v,double now)
         {
             bool audible=v.slot!=null && v.armed && !v.tail && now>=v.start && (v.Paused || v.slot.source.isPlaying);
-            v.origin=audible ? (double)v.slot.source.timeSamples/v.clip.frequency : Offset(v,now);
+            v.origin=audible ? (double)v.slot.source.timeSamples/v.rate : Offset(v,now);
             v.traveled=v.motion.Travel(Elapsed(v,now));
         }
 
@@ -550,7 +618,7 @@ namespace Kinan.SoundSmith
         internal void Volume(AudioBus bus,float level)
         {
             levels[(int)bus]=Mathf.Clamp01(level);
-            foreach(var slot in slots) if(slot.owner!=null && slot.owner.sound) Apply(slot.owner);
+            foreach(var v in voices) if(v.slot!=null && v.sound && v.slot.source) Apply(v);
         }
         internal void Fade(int i,float seconds) => Fade(voices[i],seconds);
         // Nothing to hear means nothing to fade: scheduled, paused and waiting voices end right away.
@@ -577,7 +645,12 @@ namespace Kinan.SoundSmith
             {
                 v.pausedAt=now;
                 if(v.slot==null) return;
-                if(v.armed && now>=v.start) v.slot.source.Pause();
+                if(v.armed && now>=v.start)
+                {
+                    v.slot.source.Pause();
+                    // The planned end is a point on the DSP clock, which keeps running.
+                    if(v.end<v.length) v.slot.source.SetScheduledEndTime(AudioSettings.dspTime+1e6);
+                }
                 else { v.slot.source.Stop(); v.armed=false; }
                 return;
             }
@@ -592,7 +665,7 @@ namespace Kinan.SoundSmith
             foreach(var v in voices)
             {
                 if(v.ticket==0 || v.sound!=sound) continue;
-                if(!v.tail) { Rebase(v,now); v.loop=draft.loop; }
+                if(!v.tail) { Rebase(v,now); v.loop=draft.loop; v.end=draft.EndOffset(v.variation,v.length); }
                 uint rng=v.motionSeed;
                 v.pitchDelta=((rng>>8)*(2f/16777216)-1)*draft.pitchVariation;
                 v.variance=Range(ref rng,draft.volumeVariation);
@@ -621,8 +694,13 @@ namespace Kinan.SoundSmith
         {
             if(slots==null) return;
             double now=Now;
-            if((Active==0 && parkedCount==0) || AudioListener.pause) return;
+            if((Active==0 && parkedCount==0 && Own==0) || AudioListener.pause) return;
             foreach(var slot in slots) if(slot.owner!=null) Advance(slot.owner,slot,now);
+            if(Own>0)
+            {
+                ForgetDestroyed();
+                foreach(var slot in owned) if(slot.owner!=null) Advance(slot.owner,slot,now);
+            }
             if(parkedCount==0 || Time.unscaledTime<nextWake) return;
             nextWake=Time.unscaledTime+WakeInterval;
             Wake(now);
@@ -630,10 +708,18 @@ namespace Kinan.SoundSmith
         void Advance(Voice v,Slot slot,double now)
         {
             var s=slot.source;
-            if(!v.sound || !v.clip || !Follow(v)) { Release(v); return; }
+            if(!v.sound || !v.clip || !Follow(v) || (slot.own && !s.isActiveAndEnabled)) { Release(v); return; }
             if(v.follows) s.transform.position=v.position;
             if(v.Paused || now<v.start) return;
             if(v.tail && now>=v.tailEnd) { Release(v); return; }
+            bool cut=!v.tail && !v.loop && v.end<v.length;
+            double left=cut ? v.end-(double)s.timeSamples/v.rate : 0;
+            if(cut && s.isPlaying)
+            {
+                // Plan the exact end just ahead of time, so frame rate and pitch changes do not shift it.
+                if(left<=0) s.Stop();
+                else if(left<PlanEnd*s.pitch) s.SetScheduledEndTime(AudioSettings.dspTime+left/s.pitch);
+            }
             if(!s.isPlaying && s.clip.loadState!=AudioDataLoadState.Loading)
             {
                 bool failed=s.clip.loadState==AudioDataLoadState.Failed;
@@ -651,11 +737,11 @@ namespace Kinan.SoundSmith
                 s.clip=silence; s.loop=true; s.pitch=1; s.Play();
             }
             if(!v.tail && v.motion.Moving) s.pitch=v.motion.At(Elapsed(v,now));
-            if(v.loop && !v.stopping && !v.tail)
+            if(v.loop && !v.stopping && !v.tail && !slot.own)
             {
-                v.rank=Rank(v.sound,v.spatial,v.position);
+                v.rank=Rank(v.sound,v.blend,v.position);
                 // Linear rolloff is silent past the range, so the source is worth more elsewhere.
-                if(v.rank>1.1f && Culls && v.sound.spatialBlend>=1 && v.sound.rolloff==AudioRolloffMode.Linear &&
+                if(v.rank>1.1f && Culls && v.blend>=1 && v.sound.rolloff==AudioRolloffMode.Linear &&
                     Park(v,"Waiting • out of range")) return;
                 if(v.yielding)
                 {
@@ -672,8 +758,14 @@ namespace Kinan.SoundSmith
             if(!v.yielding && v.swell<1) { v.swell=Mathf.Min(1,v.swell+Time.unscaledDeltaTime/Ramp); Apply(v); }
             if(!v.tail && !s.loop && v.sound.fadeOut>0)
             {
-                float remaining=v.clip.length-(float)s.timeSamples/v.clip.frequency;
+                float remaining=(float)(v.end-(double)s.timeSamples/v.rate);
                 v.endGain=SoundDesign.Fade(v.sound.fadeOutCurve,1-remaining/v.sound.fadeOut,true);
+                Apply(v);
+            }
+            else if(cut && left<CutFade*s.pitch && !(v.live && v.sound.tone.mix>0))
+            {
+                // A hard cut in the middle of a wave would click. A room tail covers it on its own.
+                v.endGain=Mathf.Clamp01((float)left/(CutFade*s.pitch));
                 Apply(v);
             }
             if(v.duration<=0) return;
@@ -696,7 +788,7 @@ namespace Kinan.SoundSmith
             {
                 var v=parked[i];
                 if(!v.sound || !v.clip || !v.loop || !Follow(v)) { Release(v); continue; }
-                v.rank=Rank(v.sound,v.spatial,v.position);
+                v.rank=Rank(v.sound,v.blend,v.position);
                 if(v.Paused || now<v.start || now<v.retry || (v.rank>1 && Culls)) v.pass=wakePass;
             }
             for(int attempt=0;attempt<8;attempt++)
@@ -733,9 +825,9 @@ namespace Kinan.SoundSmith
                 var v=slot.owner;
                 if(v==null || v.Paused || (needsFx && !slot.fx)) continue;
                 if(v.yielding) return;
-                if(!v.loop || !v.spatial || v.stopping || v.tail || v.bus!=waiting.bus) continue;
+                if(!v.loop || v.blend<=0 || v.stopping || v.tail || v.bus!=waiting.bus) continue;
                 if(sameSound ? v.sound!=waiting.sound : v.sound.priority<waiting.sound.priority) continue;
-                float r=Rank(v.sound,true,v.position);
+                float r=Rank(v.sound,v.blend,v.position);
                 if(r<=rank) continue;
                 rank=r; farthest=slot;
             }
@@ -746,7 +838,14 @@ namespace Kinan.SoundSmith
         // Cross-checks every counter and link. Used by the stress tests.
         internal string Inconsistency()
         {
-            int active=0,effects=0,live=0;
+            int active=0,effects=0,live=0,own=0;
+            foreach(var slot in owned)
+            {
+                if(slot.owner==null) continue;
+                own++;
+                if(slot.owner.slot!=slot || slot.owner.ticket==0) return "Broken own voice";
+            }
+            if(own!=Own) return $"Own {Own}, counted {own}";
             foreach(var slot in slots)
             {
                 var v=slot.owner;
@@ -765,7 +864,7 @@ namespace Kinan.SoundSmith
             }
             if(active!=Active) return $"Active {Active}, counted {active}";
             if(effects!=Effects) return $"Effects {Effects}, counted {effects}";
-            if(live!=active+parkedCount) return "Voice totals differ";
+            if(live!=active+parkedCount+own) return "Voice totals differ";
             if(freeCount+live!=voices.Length) return "Free list leaked";
             if(Active>slots.Length || Effects>Budget.effects) return "Over budget";
             return null;

@@ -187,6 +187,7 @@ namespace Kinan.SoundSmith.Editor
                 var choice=new PopupField<string>("Preview variation",cue.clips.Select((c,i)=>(i+1)+"   "+(c?c.name:"Empty")).ToList(),variation);
                 choice.RegisterValueChangedCallback(e=>{Stop(); variation=choice.index; playhead=cue.startSeconds; RebuildInPlace();}); preview.Add(choice);
             }
+            WhereItPlays();
             var src=Section("Source clips","Each trigger picks one clip at random. Use similar levels across variations.",!Clip);
             for(int i=0;i<cue.clips.Length;i++)
             {
@@ -259,7 +260,7 @@ namespace Kinan.SoundSmith.Editor
                 Knob(echoes,"Damping",t.damping,0,1,.5f,v=>cue.tone.damping=v,"Soften high frequencies in the tail.",true);
                 Knob(echoes,"Damp Hz",t.dampingFrequency,500,18000,6000,v=>cue.tone.dampingFrequency=v,"Damping frequency.",true);
             }
-            var spatial=Section("Spatial audio","Applies to positional playback. Distance is in world units.",false);
+            var spatial=Section("Spatial audio",cue.playAs==PlayAs.TwoD?"This Sound is 2D. These values apply when an emitter overrides it with 3D.":"Applies to positional playback. Distance is in world units.",false);
             var dist=Row(spatial);
             Knob(dist,"3D blend",cue.spatialBlend,0,1,1,v=>cue.spatialBlend=v,"0 is flat stereo. 1 uses full spatial attenuation.");
             Knob(dist,"Range",cue.farDistance,.1f,500,35,v=>cue.farDistance=v,"One-shots beyond this range are skipped. Loops wait until the listener comes closer.");

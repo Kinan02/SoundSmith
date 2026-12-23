@@ -112,7 +112,7 @@ namespace Kinan.SoundSmith.Editor
                 var b=SoundSmithAudio.Capacity;
                 stats.text=$"{SoundSmithAudio.Active} / {b.sources} active       {SoundSmithAudio.LiveEffects} / {b.effects} live FX       Peak {SoundSmithAudio.Peak}";
                 meter.Clear(); Meter(meter,b.sources,SoundSmithAudio.Active);
-                detail.text=$"Stolen {SoundSmithAudio.Stolen}     Dropped {SoundSmithAudio.Dropped}     Culled {SoundSmithAudio.Culled}     Throttled {SoundSmithAudio.Throttled}     Waiting loops {SoundSmithAudio.Waiting}";
+                detail.text=$"Stolen {SoundSmithAudio.Stolen}     Dropped {SoundSmithAudio.Dropped}     Culled {SoundSmithAudio.Culled}     Throttled {SoundSmithAudio.Throttled}     Waiting loops {SoundSmithAudio.Waiting}     Own voices {SoundSmithAudio.OwnVoices}";
                 hint.text=SoundSmithAudio.Dropped>0?"Requests were dropped. Check reservations, available FX and priorities.":
                     SoundSmithAudio.Stolen>0?"Voices were stolen. Protect important sounds with lower priority numbers.":
                     SoundSmithAudio.Throttled>0?"Check cooldowns and instance limits before increasing capacity.":

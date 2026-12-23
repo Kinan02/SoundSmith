@@ -104,8 +104,27 @@ namespace Kinan.SoundSmith.Editor
         internal void Move(float seconds,float start)
         {
             position=Mathf.Clamp(seconds,0,length);
-            marker=start;
+            if(grabbed==0) marker=start;
             MarkDirtyRepaint();
+        }
+        // Dim everything outside start and end. With a callback both edges can be dragged.
+        const float Grab=8;
+        float cutEnd,pressed;
+        int grabbed;
+        bool dragged;
+        Action<float,float> cutChanged;
+        internal void Cut(float start,float end,Action<float,float> changed)
+        {
+            marker=start; cutEnd=end<length?end:0; cutChanged=changed;
+            MarkDirtyRepaint();
+        }
+        float X(float time) => contentRect.width*time/length;
+        float EndTime => cutEnd>0 ? cutEnd : length;
+        internal void Release() => cutChanged?.Invoke(marker,cutEnd);
+        internal void Drag(int edge,float time)
+        {
+            if(edge==1) marker=Mathf.Clamp(time,0,EndTime-.01f);
+            else cutEnd=time>=length-.01f ? 0 : Mathf.Max(time,marker+.01f);
         }
         internal Waveform(AudioClip clip,float seconds,float startTime,Action<float> seek)
         {
@@ -120,13 +139,34 @@ namespace Kinan.SoundSmith.Editor
             float At(float x)=>Mathf.Clamp(x/Mathf.Max(1,contentRect.width)*length,0,length-.001f);
             RegisterCallback<PointerMoveEvent>(e=>{
                 hover=e.localPosition.x;
-                stamp.text=Time(At(hover));
+                if(grabbed!=0)
+                {
+                    if(Mathf.Abs(hover-pressed)>2) dragged=true;
+                    if(dragged) Drag(grabbed,At(hover));
+                }
+                stamp.text=Time(dragged ? grabbed==1 ? marker : EndTime : At(hover));
                 stamp.style.left=Mathf.Clamp(hover-32,0,Mathf.Max(0,contentRect.width-66));
                 stamp.style.display=DisplayStyle.Flex;
                 MarkDirtyRepaint();
             });
             RegisterCallback<PointerLeaveEvent>(e=>{ hover=-1; stamp.style.display=DisplayStyle.None; MarkDirtyRepaint(); });
-            RegisterCallback<PointerDownEvent>(e=>{if(e.button==0){ Focus(); seek(At(e.localPosition.x)); e.StopPropagation(); }});
+            RegisterCallback<PointerDownEvent>(e=>{
+                if(e.button!=0) return;
+                Focus();
+                e.StopPropagation();
+                pressed=e.localPosition.x; dragged=false;
+                grabbed=cutChanged==null ? 0 : Mathf.Abs(pressed-X(EndTime))<=Grab ? 2 : Mathf.Abs(pressed-X(marker))<=Grab ? 1 : 0;
+                if(grabbed==0) seek(At(pressed)); else this.CapturePointer(e.pointerId);
+            });
+            RegisterCallback<PointerUpEvent>(e=>{
+                if(grabbed==0) return;
+                this.ReleasePointer(e.pointerId);
+                bool moved=dragged;
+                grabbed=0; dragged=false;
+                // A click on a handle without moving it is still a click on the waveform.
+                if(moved) Release(); else seek(At(pressed));
+            });
+            RegisterCallback<PointerCaptureOutEvent>(e=>{ grabbed=0; dragged=false; });
             RegisterCallback<KeyDownEvent>(e=>{
                 if(e.keyCode!=KeyCode.LeftArrow && e.keyCode!=KeyCode.RightArrow) return;
                 seek(Mathf.Clamp(position+(e.keyCode==KeyCode.LeftArrow?-1:1)*(e.shiftKey?.1f:1),0,length-.001f));
@@ -182,7 +222,27 @@ namespace Kinan.SoundSmith.Editor
                 Line(w*regionIn/length,Dial.Mint,2);
                 Line(w*regionOut/length,Dial.Mint,2);
             }
-            if(marker>0) Line(w*marker/length,Dial.Mint,3);
+            bool handles=cutChanged!=null;
+            float left=X(marker), right=X(EndTime);
+            void Shade(float a,float b)
+            {
+                if(b-a<1) return;
+                p.fillColor=SoundSmithStudio.Skin==SoundSmithStudio.Palette.Day?new Color(1,1,1,.72f):new Color(0,0,0,.6f);
+                p.BeginPath(); p.MoveTo(new Vector2(a,0)); p.LineTo(new Vector2(b,0));
+                p.LineTo(new Vector2(b,h*2)); p.LineTo(new Vector2(a,h*2)); p.ClosePath(); p.Fill();
+            }
+            void Edge(float x,int side)
+            {
+                x=Mathf.Clamp(x,1.5f,w-1.5f);
+                Line(x,Dial.Mint,3);
+                if(!handles) return;
+                p.fillColor=Dial.Mint;
+                p.BeginPath(); p.MoveTo(new Vector2(x,0)); p.LineTo(new Vector2(x+side*9,0));
+                p.LineTo(new Vector2(x+side*9,9)); p.LineTo(new Vector2(x,15)); p.ClosePath(); p.Fill();
+            }
+            if(cutEnd>0) { Shade(0,left); Shade(right,w); }
+            if(marker>0 || handles) Edge(left,1);
+            if(cutEnd>0 || handles) Edge(right,-1);
             Line(Math.Max(1,play),accent,2);
             if(hover>=0) Line(hover,accent,1);
         }

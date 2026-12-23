@@ -1,5 +1,15 @@
 # Upgrading
 
+## From 0.3.1 to 0.4.0
+
+Nothing needs to be converted. Existing Sounds stay 3D and uncut, and existing emitters behave as before.
+
+| What changed | What to do |
+|---|---|
+| The emitter's **Spatial** and **Play On Enable** checkboxes are now **Play as** and **When to play** | Nothing. The dropdowns show your old choices. `spatial` and `playOnEnable` still work from code. |
+| `PlayAt` and `PlayFollowing` respect the Sound's new **Play as** setting | Only matters once you set a Sound to 2D. |
+| Emitters start their loops again after `SoundSmithAudio.Initialize` | Remove code that restarted them by hand, or call `Stop` on emitters that should stay silent. |
+
 ## From 0.3.0 to 0.3.1
 
 Your Sounds, scenes, prefabs and settings work as they are. Update the package, let Unity compile and check these points.
@@ -20,7 +30,7 @@ SoundSmith 0.2.0 renamed the package, so this is a breaking upgrade. Install one
 
 ### Replace the code
 
-- **Package Manager** users should replace the old dependency in Packages/manifest.json with `"com.kinanalesh.soundsmith": "https://github.com/Kinan02/SoundSmith.git#v0.3.1"` or install the release tarball after removing the old package. Update testables if present.
+- **Package Manager** users should replace the old dependency in Packages/manifest.json with `"com.kinanalesh.soundsmith": "https://github.com/Kinan02/SoundSmith.git#v0.4.0"` or install the release tarball after removing the old package. Update testables if present.
 - **Assets package** users should keep all user-created files. Move your Sounds, Cues, Resources, Baked and custom content out of the old installed code folder using Unity's Project window. Copy your backup outside Assets. Remove the old shipped code, editor, sample code and assembly definitions before importing SoundSmith. Duplicate scripts with the same asset IDs can break references.
 - Let Unity compile once you have updated scripts and asmdefs. Keep the original .meta files for your sound assets, scenes, prefabs, clips and settings. The package keeps the shipped script IDs. Reinstall samples if you imported them separately.
 

@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace Kinan.SoundSmith
 {
+    /// <summary>How a Sound reaches the listener when it is played from an object or a position.</summary>
+    public enum PlayAs
+    {
+        [InspectorName("3D (from this object)")] ThreeD,
+        [InspectorName("2D (everywhere)")] TwoD
+    }
+
     /// <summary>Sound definition. Assign at least one clip. Variations are picked on each trigger.</summary>
     [CreateAssetMenu(menuName="SoundSmith/Sound",fileName="New Sound")]
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "Kinan.AudioKit", "Kinan.AudioKit", "AudioCue")]
@@ -31,19 +38,35 @@ namespace Kinan.SoundSmith
         [HideInInspector] public AudioClip[] prepared=Array.Empty<AudioClip>();
         [HideInInspector] public string preparationVersion;
         [HideInInspector] public float[] trim=Array.Empty<float>();
-        internal bool Region => loop && loopRegion;
+        /// <summary>Source seconds where playback ends. Zero plays to the end. With Loop, the part between
+        /// startSeconds and endSeconds repeats and Studio renders it on save.</summary>
+        [Min(0)] public float endSeconds;
+        [Tooltip("3D sounds come from an object or position. 2D sounds are equally loud everywhere. Emitters can override this.")]
+        public PlayAs playAs;
+        [Tooltip("Who plays this Sound and when. For your team only."),TextArea(1,4)] public string notes="";
+        internal bool Cut => endSeconds>0;
+        internal bool Region => loop && (loopRegion || Cut);
+        internal float RegionStart => loopRegion ? loopStart : startSeconds;
+        internal float RegionEnd => loopRegion ? loopEnd : endSeconds;
+        // A bake of a cut one-shot holds only the selected part, followed by its reverb.
+        internal bool CutBake(int index) => Cut && !loop && processing==Processing.Baked && baked!=null && index<baked.Length && baked[index];
         internal bool NeedsMix => Region || layers is {Length:>0};
         internal float Trim(int i) => trim!=null && i<trim.Length ? Mathf.Clamp01(trim[i]) : 1;
         internal float Weight(int i) => weights!=null && i<weights.Length ? Mathf.Max(0,weights[i]) : 1;
         /// <summary>Source seconds skipped on the first pass. Subsequent loops play the full clip.</summary>
         [Min(0)] public float startSeconds;
-        internal double StartOffset(double length, double elapsed, float speed)
+        /// <summary>Where playback of the chosen file ends, in its own seconds.</summary>
+        internal double EndOffset(int index, double length) =>
+            !Cut || Region || CutBake(index) ? length : Math.Min(length,endSeconds);
+        internal double StartOffset(int index, double length, double elapsed)
         {
-            float start=Region ? (startSeconds>=loopStart && startSeconds<loopEnd ? startSeconds-loopStart : 0) : startSeconds;
-            if(!double.IsFinite(length) || length<=0 || !float.IsFinite(startSeconds) ||
-                start<0 || start>=length) return -1;
-            double offset=start+Math.Max(0,elapsed)*speed;
-            if(offset<length) return offset;
+            float start=Region ? (startSeconds>=RegionStart && startSeconds<RegionEnd ? startSeconds-RegionStart : 0) :
+                CutBake(index) ? 0 : startSeconds;
+            if(!double.IsFinite(length) || length<=0 || !float.IsFinite(startSeconds)) return -1;
+            double end=EndOffset(index,length);
+            if(start<0 || start>=end) return -1;
+            double offset=start+Math.Max(0,elapsed);
+            if(offset<end) return offset;
             return loop ? offset%length : -1;
         }
         [Min(0)] public float fadeIn, fadeOut;

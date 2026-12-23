@@ -2,29 +2,32 @@
 
 <p align="center">
   <img alt="Unity 6000.3" src="https://img.shields.io/badge/Unity-6000.3-333c4b?style=flat-square">
-  <a href="https://github.com/Kinan02/SoundSmith/releases/tag/v0.3.1"><img alt="Release v0.3.1" src="https://img.shields.io/badge/release-v0.3.1-ffba54?style=flat-square"></a>
+  <a href="https://github.com/Kinan02/SoundSmith/releases/tag/v0.4.0"><img alt="Release v0.4.0" src="https://img.shields.io/badge/release-v0.4.0-ffba54?style=flat-square"></a>
   <img alt="MIT" src="https://img.shields.io/badge/license-MIT-60dac3?style=flat-square">
   <img alt="UPM and Assets packages" src="https://img.shields.io/badge/install-UPM%20%7C%20Assets-a897fb?style=flat-square">
 </p>
 
-<p align="center"><a href="#new-in-v031">What’s new</a> · <a href="#install">Install</a> · <a href="Documentation~/Guide.md">Illustrated guide</a> · <a href="AI_HANDOFF.md">API &amp; AI handoff</a> · <a href="#measurements">Benchmarks</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="#new-in-v040">What’s new</a> · <a href="#install">Install</a> · <a href="Documentation~/Guide.md">Illustrated guide</a> · <a href="AI_HANDOFF.md">API &amp; AI handoff</a> · <a href="#measurements">Benchmarks</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 **Drag a WAV or MP3 onto the Unity toolbar, shape it while it plays, and use it in your game with one line of C# or an Audio Emitter.** SoundSmith is an open-source audio manager for small and medium-sized Unity games on mobile and PC.
 
-## New in v0.3.1
+## New in v0.4.0
 
-**Loops you can rely on.** A campfire that starts out of range now begins when the player walks up. A loop that loses its voice in a firefight keeps its place and comes back. When many emitters compete, the nearest ones play.
+**Drag a Sound onto an object and it plays there.** Choose what starts it, whether it is 3D or 2D, and see at a glance which objects play each sound.
 
-![An Audio Emitter with play and edit buttons beside its Sound](Documentation~/media/Inspector.png)
+![Sound Designer with a cut recording and the list of objects that play it](Documentation~/media/Placement.png)
 
 | | |
 |---|---|
-| **In the Inspector** | Play or edit any Sound field in place, double-click a Sound to open Studio and see an emitter's range in the Scene view. |
-| **In code** | `StopMusic`, `IsPlaying`, `StopBus` and `PauseBus` for pause menus. `PlayMusic` keeps a track that is already playing. |
-| **When something is wrong** | The Console explains a missing Sound, an empty Sound or an unrendered mix instead of staying silent. |
-| **On disk** | Long loop regions and bakes load like their source recording. Diagnostics finds rendered files you no longer use. |
+| **On your objects** | Drop a Sound on an object in the Hierarchy, or press **Attach** in Studio. Start it when the object appears, on a collision, on a trigger or from a script. |
+| **3D or 2D** | Set it once in the Sound. Any emitter can override it. |
+| **Shared or own voice** | Most sounds share SoundSmith's voices. Give the player's car its own AudioSource, which is never cut off and accepts Unity's audio filters. |
+| **Who plays what** | **Where it plays** reads your scenes, prefabs, scripts and button events. *Nobody plays this yet* points to sounds you forgot. |
+| **Cut** | Drag two handles on the waveform to play only a part. No baking, and your recording stays unchanged. |
 
-`Audio` is now called `SoundSmithAudio`, so it no longer clashes with namespaces such as `MyGame.Audio`. Existing scripts keep compiling with a reminder. [Upgrade notes](Documentation~/Migration.md#from-030-to-031) · [Full changelog](CHANGELOG.md)
+[Put sounds on objects](Documentation~/Guide.md#put-sounds-on-objects) · [Cut a recording](Documentation~/Guide.md#play-only-a-part-of-a-recording) · [Upgrade notes](Documentation~/Migration.md#from-031-to-040) · [Full changelog](CHANGELOG.md)
+
+Since 0.3.1, loops that start out of range or lose their voice come back on their own, and `SoundSmithAudio` offers `StopMusic`, `IsPlaying`, `StopBus` and `PauseBus`.
 
 ## Unity toolbar and sound design
 
@@ -64,16 +67,16 @@ Use Unity 6000.3 or later with Unity Audio enabled. Choose one installation meth
 **Package Manager** → **+** → **Install package from git URL**
 
 ```text
-https://github.com/Kinan02/SoundSmith.git#v0.3.1
+https://github.com/Kinan02/SoundSmith.git#v0.4.0
 ```
 
 | Download | In Unity |
 |---|---|
-| [UPM tarball](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.1/com.kinanalesh.soundsmith-0.3.1.tgz) | Package Manager → + → Install package from tarball |
-| [Unity asset package](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.1/SoundSmith-0.3.1.unitypackage) | Double-click the file and import under Assets/SoundSmith |
-| [Source archive](https://github.com/Kinan02/SoundSmith/releases/download/v0.3.1/SoundSmith-0.3.1-source.zip) | Extract the ZIP, then choose Install package from disk and select package.json |
+| [UPM tarball](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.0/com.kinanalesh.soundsmith-0.4.0.tgz) | Package Manager → + → Install package from tarball |
+| [Unity asset package](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.0/SoundSmith-0.4.0.unitypackage) | Double-click the file and import under Assets/SoundSmith |
+| [Source archive](https://github.com/Kinan02/SoundSmith/releases/download/v0.4.0/SoundSmith-0.4.0-source.zip) | Extract the ZIP, then choose Install package from disk and select package.json |
 
-[Release notes and checksums](https://github.com/Kinan02/SoundSmith/releases/tag/v0.3.1) · [Upgrading](Documentation~/Migration.md)
+[Release notes and checksums](https://github.com/Kinan02/SoundSmith/releases/tag/v0.4.0) · [Upgrading](Documentation~/Migration.md)
 
 Open **Window → SoundSmith → SoundSmith Studio**. Skip setup or choose a starting profile for each platform. The optional First Sound sample includes an original chime. Use Package Manager → Samples to import it in UPM installations.
 
@@ -150,24 +153,41 @@ Pick platform defaults or use **Custom**. Unity's real-voice limit and your chos
 
 ## Measurements
 
-Unity 6000.3.10f1, Windows x64, 100 warmup pairs followed by 10,000 sequential dry Play/Stop pairs with an already loaded clip. Single observed runs on different computers, so compare rows with care. Managed allocation is measured on the calling thread only.
+Unity 6000.3.10f1, Windows x64, 100 warmup pairs followed by 10,000 sequential dry Play/Stop pairs with an already loaded clip. Single observed runs unless noted, on different computers, so compare rows with care. Managed allocation is measured on the calling thread only.
 
 | Environment | Processor | Pool | Elapsed | Managed bytes |
 |---|---|---:|---:|---:|
+| 0.4.0 Windows Mono player, median of 12 | Ryzen 5 5600H | 6 | 55.6 ms | 0 |
 | 0.3.1 Play Mode test | Ryzen 5 5600H | 6 | 63.692 ms | 0 |
 | 0.3.1 Windows Mono player | Ryzen 5 5600H | 6 | 52.048 ms | 0 |
 | 0.3.0 Play Mode test | Ryzen 5 1600 | 6 | 90.024 ms | 0 |
 | 0.2.0 Windows Mono player | Ryzen 5 1600 | 32 | 52.2754 ms | 0 |
 
-The game sessions in `GameStressTests` go further. A player walks between 48 looping torches while enemies spawn and die, guns fire, music changes, the pause menu opens, the player respawns and the audio device resets. Each 20-second session checks the whole pool every frame, on phone and desktop budgets. Play requests allocated 0 bytes in all of them.
+The game sessions in `GameStressTests` go further. A player with a car engine walks between 48 looping torches while enemies spawn and die, guns fire, music changes, the pause menu opens, the player respawns and the audio device resets. Each 20-second session checks the whole pool every frame, on phone and desktop budgets. Play requests allocated 0 bytes in all of them.
 
-This measures request handling. It does not measure concurrent DSP, total audio memory or phone performance. Reproduce the Editor test with `PlaybackTests.WarmingAndPlaybackBenchmark`. Profile real scenes before choosing budgets.
+### On an Android phone
+
+Version 0.3.1 on a Xiaomi with a Snapdragon 860 and Android 12, IL2CPP ARM64. Share of one CPU core used by the audio thread, about four seconds per row, so the values are approximate.
+
+| Voices | Live effects | Audio CPU |
+|---:|---:|---:|
+| 0 | 0 | 1.3% |
+| 12 | 1 | 4.3% |
+| 24 | 0 | 6.2% |
+| 24 | 4 | 8.7% |
+| 32 | 6 | 10.6% |
+| 32 | 12 | 13.4% |
+
+The game sessions held 60 frames per second. This is one fairly strong phone. Slower phones will need more.
+
+The Play/Stop table measures request handling. It does not measure concurrent DSP or total audio memory. Reproduce the Editor test with `PlaybackTests.WarmingAndPlaybackBenchmark`. Profile real scenes before choosing budgets.
 
 | Target | Verification |
 |---|---|
-| Unity Editor on Windows | 41 Edit Mode tests and 39 Play Mode tests passed on Unity 6000.3.10f1 |
-| Windows x64 | 37 tests passed in a built Mono player, including three game sessions and an audio device reset |
-| Android and iOS | Profile presets included. Android scripts compile. Device verification pending |
+| Unity Editor on Windows | 50 Edit Mode tests and 49 Play Mode tests passed on Unity 6000.3.10f1 |
+| Windows x64 | 47 tests passed in a built Mono player, including three game sessions and an audio device reset |
+| Android | Version 0.3.1 passed all runtime tests on one phone, including Bluetooth and app switching. The additions in 0.4.0 compile for Android and still need a device run |
+| iOS | Profile presets included. Device verification pending |
 | WebGL | Untested. Live effects are unavailable there, so those sounds play dry. Bake them instead |
 | macOS, Linux, Dedicated Server | Untested. Server builds skip pool initialization |
 
@@ -180,7 +200,7 @@ Both start **off**. No account is needed to play, edit, build or ship.
 
 ## Limitations and next steps
 
-SoundSmith is pre-1.0. Edit Mode transport uses an internal Unity API. Both preview modes support full-length imported MP3 and WAV recordings. The first listen may pause while a compressed source is decoded. A busy editor can interrupt playback. Mixer routing, randomized variations, voice limits and 3D positioning can change the final mix. Baking still requires readable mono/stereo audio. Test live playback on target hardware. Future validation priorities include physical mobile profiling and cross-platform editor checks.
+SoundSmith is pre-1.0. Edit Mode transport uses an internal Unity API. Both preview modes support full-length imported MP3 and WAV recordings. The first listen may pause while a compressed source is decoded. A busy editor can interrupt playback. Mixer routing, randomized variations, voice limits and 3D positioning can change the final mix. Baking still requires readable mono/stereo audio. Test live playback on target hardware. Future validation priorities include more phones, iOS and cross-platform editor checks.
 
 [Contribute](CONTRIBUTING.md) · [First Sound](Samples~/FirstSound/README.md) · [API handoff](AI_HANDOFF.md) · [MIT license](LICENSE.md)
 

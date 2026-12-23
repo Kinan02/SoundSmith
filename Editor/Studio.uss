@@ -157,3 +157,8 @@
 #ss-quick .ss-listen { color: var(--ss-accent); width: 32px; }
 #ss-quick .ss-fill { height: 100%; background-color: var(--ss-secondary); }
 #ss-quick .ss-caption { margin: 5px 3px 0 3px; color: var(--ss-sub); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.kit .edge { width: 128px; margin-left: 8px; }
+.kit .edge .unity-base-field__label { min-width: 62px; width: 62px; }
+.kit .use { color: var(--ss-fg); font-size: 12px; white-space: normal; margin: 3px 1px; }
+.kit .uses { background-color: var(--ss-field); border-radius: 6px; padding: 4px 8px; margin: 4px 0; flex-shrink: 0; }

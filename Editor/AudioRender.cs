@@ -74,6 +74,7 @@ namespace Kinan.SoundSmith.Editor
         {
             var b=new StringBuilder(JsonUtility.ToJson(cue.tone)).Append(cue.loop);
             if(cue.NeedsMix) b.Append(PreparedAudio.Stamp(cue));
+            if(cue.Cut && !cue.loop) b.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,"|cut|{0:R}|{1:R}",cue.startSeconds,cue.endSeconds);
             foreach(var c in cue.clips)
             {
                 if(!c) return "";
@@ -104,6 +105,18 @@ namespace Kinan.SoundSmith.Editor
             return result;
         }
 
+        // Keep only the selected part, with a very short fade so the new end does not click.
+        internal static float[] Slice(float[] samples,int channels,int rate,float start,float end)
+        {
+            int total=samples.Length/channels, a=Mathf.Clamp(Mathf.RoundToInt(start*rate),0,total-1);
+            int b=Mathf.Clamp(Mathf.RoundToInt(end*rate),a+1,total);
+            var part=new float[(b-a)*channels];
+            Array.Copy(samples,a*channels,part,0,part.Length);
+            int fade=b<total?Math.Min(b-a,(int)(rate*VoicePool.CutFade)):0;
+            for(int f=0;f<fade;f++)
+                for(int c=0;c<channels;c++) part[part.Length-(f+1)*channels+c]*=(float)f/fade;
+            return part;
+        }
         static bool CopyImport(AudioClip source,AudioImporter to)
         {
             if(!source || !(AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(source)) is AudioImporter from)) return false;
@@ -137,6 +150,7 @@ namespace Kinan.SoundSmith.Editor
                 var clip=cue.clips[i];
                 var path=AssetDatabase.GenerateUniqueAssetPath($"{root}/{id}-{i}.wav");
                 var samples=PreparedAudio.Mix(cue,i,out int channels);
+                if(cue.Cut && !cue.loop) samples=Slice(samples,channels,clip.frequency,cue.startSeconds,cue.endSeconds);
                 var wave=Process(samples,clip.frequency,channels,cue.tone,cue.loop);
                 results[i]=ImportWav(path,wave,channels,clip.frequency,clip);
             }
@@ -283,8 +297,10 @@ namespace Kinan.SoundSmith.Editor
             var play=Method("PlayPreviewClip") ?? throw new NotSupportedException("Editor audio preview unavailable.");
             try
             {
-                origin=!original && sound.Region ? sound.loopStart : 0;
-                if(!original && sound.Region && (seconds<origin || seconds>=sound.loopEnd)) seconds=origin;
+                bool part=!original && (sound.Region || sound.CutBake(index));
+                origin=part ? sound.Region ? sound.RegionStart : sound.startSeconds : 0;
+                if(part && (seconds<origin || seconds>=(sound.Region ? sound.RegionEnd : sound.endSeconds))) seconds=origin;
+                if(!original && !part && sound.Cut && seconds>=sound.endSeconds) seconds=sound.startSeconds;
                 PreviewSource source;
                 if(!original && sound.processing==Processing.Baked && sound.baked!=null &&
                     index<sound.baked.Length && sound.baked[index]) source=Source(sound.baked[index]);
@@ -376,6 +392,8 @@ namespace Kinan.SoundSmith.Editor
             internal bool loop,live;
             internal Tone tone;
             internal float gain,pan,fade,fadeOut;
+            // The frame where a one-shot ends. The whole source unless it is cut.
+            internal int limit;
             internal AnimationCurve attack,release;
             internal PitchMotion motion;
         }
@@ -401,7 +419,7 @@ namespace Kinan.SoundSmith.Editor
         readonly bool single;
         internal float Advance(float seconds,float delta)
         {
-            float end=(float)source.frames/source.rate;
+            float end=(float)(pending.loop?source.frames:pending.limit)/source.rate;
             return pending.loop?(seconds+delta)%end:Math.Min(end,seconds+delta);
         }
         internal PreviewStream(PreviewSource input,Sound sound,bool original,float start,int index=0,uint seed=1,bool single=false)
@@ -424,7 +442,9 @@ namespace Kinan.SoundSmith.Editor
             pending=new Settings{loop=sound.loop && !single,live=!original && sound.processing==Processing.Live,
                 tone=sound.tone,gain=original?1:gain*sound.Trim(index),pan=original?0:pan,
                 motion=motion,fade=original?0:sound.fadeIn,fadeOut=original || sound.loop?0:sound.fadeOut,
-                attack=sound.fadeInCurve,release=sound.fadeOutCurve};
+                attack=sound.fadeInCurve,release=sound.fadeOutCurve,
+                limit=original || !sound.Cut || sound.Region || sound.CutBake(index) ? source.frames :
+                    Math.Clamp((int)Math.Round((double)sound.endSeconds*source.rate),1,source.frames)};
             bypass=original;
             Step=(original?1:motion.At(elapsed))/source.rate;
         }
@@ -477,7 +497,8 @@ namespace Kinan.SoundSmith.Editor
             double begin=elapsed, traveled=0;
             for(int k=0;k<data.Length;k+=2)
             {
-                if(cursor>=source.frames)
+                int stop=s.loop?source.frames:s.limit;
+                if(cursor>=stop)
                 {
                     if(s.loop) cursor%=source.frames;
                     else
@@ -493,7 +514,12 @@ namespace Kinan.SoundSmith.Editor
                 data[k]=l+(l2-l)*t; data[k+1]=r+(r2-r)*t;
                 if(s.fadeOut>0 && !s.loop)
                 {
-                    float endGain=SoundDesign.Fade(s.release,1-(float)((source.frames-cursor)/source.rate)/s.fadeOut,true);
+                    float endGain=SoundDesign.Fade(s.release,1-(float)((stop-cursor)/source.rate)/s.fadeOut,true);
+                    data[k]*=endGain; data[k+1]*=endGain;
+                }
+                else if(!s.loop && stop<source.frames)
+                {
+                    float endGain=(float)Math.Min(1,(stop-cursor)/(source.rate*VoicePool.CutFade));
                     data[k]*=endGain; data[k+1]*=endGain;
                 }
                 float speed=bypass ? 1 : s.motion.At(elapsed);
@@ -502,7 +528,7 @@ namespace Kinan.SoundSmith.Editor
                 elapsed+=1d/source.rate;
             }
             Step=data.Length==0?0:(float)(traveled*2/data.Length/source.rate);
-            position=(float)((s.loop?cursor%source.frames:Math.Min(cursor,source.frames))/source.rate);
+            position=(float)((s.loop?cursor%source.frames:Math.Min(cursor,s.limit))/source.rate);
             if(s.live) fx.Process(data,2);
             float left=Math.Min(1,1-s.pan),right=Math.Min(1,1+s.pan);
             for(int k=0;k<data.Length;k+=2)

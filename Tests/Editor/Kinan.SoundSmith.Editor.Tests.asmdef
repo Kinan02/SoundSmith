@@ -3,7 +3,8 @@
   "rootNamespace": "Kinan.SoundSmith",
   "references": [
     "Kinan.SoundSmith",
-    "Kinan.SoundSmith.Editor"
+    "Kinan.SoundSmith.Editor",
+    "Kinan.SoundSmith.Tests"
   ],
   "includePlatforms": [
     "Editor"
